@@ -132,7 +132,8 @@ export const useCheckoutState = () => {
         });
 
         if (cantidadProductos < cantidadMinima) {
-            setError(`Para continuar con tu pedido, necesitás al menos ${cantidadMinima} productos`);
+            const faltantes = cantidadMinima - cantidadProductos;
+            setError(`Necesitás ${faltantes} ${faltantes === 1 ? 'producto más' : 'productos más'} para continuar (mínimo ${cantidadMinima})`);
             return;
         }
 
@@ -242,7 +243,11 @@ export const useCheckoutState = () => {
         total,
         createOrder,
         clearCart,
-        navigate
+        navigate,
+        cantidadMinima,
+        montoParaEnvioGratis,
+        costoEnvioBase,
+        habilitarEnvioGratis
     ]);
 
     return {
