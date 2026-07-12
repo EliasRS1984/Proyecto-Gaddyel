@@ -5,6 +5,22 @@ import orderStorage from '../utils/orderStorage';
 import { logger } from '../utils/logger';
 import { CONTACT_INFO } from '../constants/contactInfo';
 
+// Suma días hábiles (lunes a viernes) a una fecha base.
+// Replica la misma lógica del backend (Order.js → sumarDiasHabiles)
+// para que la fecha estimada que se muestra en pantalla y en el PDF
+// coincida exactamente con la que el backend guarda en la base de datos.
+const sumarDiasHabiles = (fechaBase, dias) => {
+    const fecha = new Date(fechaBase);
+    let restantes = Math.max(0, Number(dias) || 0);
+    while (restantes > 0) {
+        fecha.setDate(fecha.getDate() + 1);
+        if (fecha.getDay() !== 0 && fecha.getDay() !== 6) {
+            restantes -= 1;
+        }
+    }
+    return fecha;
+};
+
 /**
  * Función para formatear fecha (fuera del componente para evitar problemas de hooks)
  */
@@ -269,7 +285,11 @@ const PedidoConfirmado = () => {
                         envio: {
                             mensaje: 'Tu pedido será procesado en aproximadamente 20 días hábiles desde la confirmación del pago, considerando lunes a viernes.',
                             diasProduccion: 20,
-                            fechaEnvioEstimada: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000)
+                            // ✅ Usar la fecha que devolvió el backend si existe;
+                            // si no, calcular con días hábiles reales (no días corridos).
+                            fechaEnvioEstimada: pedidoData.fechaEnvioEstimada
+                                ? new Date(pedidoData.fechaEnvioEstimada)
+                                : sumarDiasHabiles(new Date(), 20)
                         }
                     });
 
