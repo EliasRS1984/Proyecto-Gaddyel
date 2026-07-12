@@ -15,7 +15,7 @@
 // - Redirige al login sola → isAuthenticated es false (token expirado)
 // ============================================================
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as authService from '../Servicios/authService';
@@ -28,6 +28,23 @@ export const Perfil = () => {
     const [isEditingDireccion, setIsEditingDireccion] = useState(false);
     const [loading, setLoading] = useState(false);
     const [mensaje, setMensaje] = useState({ tipo: '', texto: '' });
+    // Referencia al timer del mensaje — necesaria para cancelarlo si el componente
+    // se desmonta antes de que pasen los 3 segundos (evita actualizar estado inactivo).
+    const mensajeTimerRef = useRef(null);
+
+    // Limpia el timer al desmontar el componente para evitar fugas de memoria.
+    useEffect(() => {
+        return () => {
+            if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+        };
+    }, []);
+
+    // Muestra un mensaje de éxito o error que desaparece solo después de 3 segundos.
+    const mostrarMensaje = useCallback((tipo, texto) => {
+        if (mensajeTimerRef.current) clearTimeout(mensajeTimerRef.current);
+        setMensaje({ tipo, texto });
+        mensajeTimerRef.current = setTimeout(() => setMensaje({ tipo: '', texto: '' }), 3000);
+    }, []);
 
     const [datosPersonales, setDatosPersonales] = useState({
         nombre: '',
@@ -65,16 +82,16 @@ export const Perfil = () => {
     }, [isAuthenticated, cliente, navigate]);
 
     // ======== MANEJADORES DE FORMULARIO ========
-    const handlePersonalChange = (e) => {
-        setDatosPersonales({ ...datosPersonales, [e.target.name]: e.target.value });
-    };
+    const handlePersonalChange = useCallback((e) => {
+        setDatosPersonales(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    }, []);
 
-    const handleDireccionChange = (e) => {
-        setDatosDireccion({ ...datosDireccion, [e.target.name]: e.target.value });
-    };
+    const handleDireccionChange = useCallback((e) => {
+        setDatosDireccion(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    }, []);
 
     // Cuando el usuario guarda sus datos personales, se envían al backend
-    const guardarDatosPersonales = async (e) => {
+    const guardarDatosPersonales = useCallback(async (e) => {
         e.preventDefault();
         setLoading(true);
         setMensaje({ tipo: '', texto: '' });
@@ -85,17 +102,16 @@ export const Perfil = () => {
             });
             await refrescarPerfil();
             setIsEditingPersonal(false);
-            setMensaje({ tipo: 'success', texto: 'Datos personales actualizados correctamente' });
-            setTimeout(() => setMensaje({ tipo: '', texto: '' }), 3000);
+            mostrarMensaje('success', 'Datos personales actualizados correctamente');
         } catch (error) {
-            setMensaje({ tipo: 'error', texto: 'Error al actualizar datos personales' });
+            mostrarMensaje('error', 'Error al actualizar datos personales');
         } finally {
             setLoading(false);
         }
-    };
+    }, [datosPersonales, refrescarPerfil, mostrarMensaje]);
 
     // Cuando el usuario guarda su dirección, se envía al backend
-    const guardarDireccion = async (e) => {
+    const guardarDireccion = useCallback(async (e) => {
         e.preventDefault();
         setLoading(true);
         setMensaje({ tipo: '', texto: '' });
@@ -103,21 +119,28 @@ export const Perfil = () => {
             await authService.actualizarDireccion(datosDireccion);
             await refrescarPerfil();
             setIsEditingDireccion(false);
-            setMensaje({ tipo: 'success', texto: 'Dirección actualizada correctamente' });
-            setTimeout(() => setMensaje({ tipo: '', texto: '' }), 3000);
+            mostrarMensaje('success', 'Dirección actualizada correctamente');
         } catch (error) {
-            setMensaje({ tipo: 'error', texto: 'Error al actualizar dirección' });
+            mostrarMensaje('error', 'Error al actualizar dirección');
         } finally {
             setLoading(false);
         }
-    };
+    }, [datosDireccion, refrescarPerfil, mostrarMensaje]);
 
-    const handleCerrarSesion = () => {
+    const handleCerrarSesion = useCallback(() => {
         cerrarSesion();
         navigate('/');
-    };
+    }, [cerrarSesion, navigate]);
 
-    if (!isAuthenticated || !cliente) return null;
+    // Mientras el contexto de autenticación carga o el usuario no está autenticado,
+    // mostrar un spinner en lugar de null para evitar parpadeo visual.
+    if (!isAuthenticated || !cliente) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+                <div className="h-9 w-9 rounded-full border-2 border-slate-200 dark:border-slate-700 border-t-indigo-500 animate-spin" />
+            </div>
+        );
+    }
 
     // Iniciales del cliente para el avatar (ej: "Juan Pérez" → "JP")
     const iniciales = (cliente.nombre || '')

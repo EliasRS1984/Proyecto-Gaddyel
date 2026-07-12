@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { LogoGaddyel, imagenFondo, getFaqs } from '../Datos/datos.js';
@@ -92,11 +92,14 @@ const Inicio = () => {
     const [carouselImages, setCarouselImages] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState(null);
+    // Contador que sube cada vez que el usuario hace click en "Reintentar".
+    // Cuando cambia, el useEffect vuelve a buscar los datos sin recargar la página.
+    const [retryCount, setRetryCount] = useState(0);
     const { mensaje: mensajeCarga, submensaje, isLong } = useLoadingMessage(cargando);
 
     // ✅ FLUJO: Obtener datos iniciales al montar componente
     // ¿Por qué useEffect? Datos necesarios antes de renderizar contenido
-    // ¿Cuándo? Solo una vez al montar (dependency array vacío)
+    // ¿Cuándo? Al montar por primera vez y cada vez que el usuario reintenta.
     useEffect(() => {
         const fetchData = async () => {
             try {
@@ -104,9 +107,8 @@ const Inicio = () => {
                 setError(null);
 
                 // ✅ PERFORMANCE: Promise.all para peticiones paralelas
-                // Ahorra ~50% del tiempo vs peticiones secuenciales
-                // ✅ PERFORMANCE: Promise.all para peticiones paralelas
-                // Ahora usa el endpoint dedicado /productos/destacados en vez de
+                // Ahorra ~50% del tiempo vs peticiones secuenciales.
+                // Usa el endpoint dedicado /productos/destacados en vez de
                 // traer todos los productos paginados y filtrar en el cliente.
                 // Esto garantiza que aparezcan los 3 destacados sin importar
                 // cuántos productos haya en la base de datos.
@@ -133,12 +135,13 @@ const Inicio = () => {
         };
 
         fetchData();
-    }, []);
+    }, [retryCount]);
 
-    // ✅ HELPER: Función para reintentar carga de datos
-    const handleRetry = () => {
-        window.location.reload();
-    };
+    // Cuando el usuario hace click en "Reintentar", incrementa el contador
+    // para que el useEffect vuelva a dispararse sin recargar toda la app.
+    const handleRetry = useCallback(() => {
+        setRetryCount(prev => prev + 1);
+    }, []);
 
     const [showAllFaqs, setShowAllFaqs] = useState(false);
     const initialFaqCount = 3;

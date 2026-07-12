@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Helmet } from 'react-helmet-async';
 import TarjetaProducto from '../Componentes/TarjetaProducto/TarjetaProducto.jsx';
 import { logger } from '../utils/logger';
@@ -32,14 +32,14 @@ import useLoadingMessage from '../hooks/useLoadingMessage';
  * - Con 1000 productos: 50 páginas
  * 
  * FLUJO DE BÚSQUEDA:
- * Usuario escribe en buscador → useMemo filtra localmente
- * No hace re-fetch, usa los datos ya cargados
- * Si escribe, reset a página 1 (UX clara)
+ * Usuario escribe → debounce 400ms → fetch al servidor con param ?search=:term
+ * El servidor usa índice full-text de MongoDB (nombre + descripcion)
+ * Resultados ordenados por relevancia. Reset a página 1 en cada nueva búsqueda.
  * 
  * RENDIMIENTO:
  * - React.memo(TarjetaProducto) en componente hijo
  * - Lazy loading de imágenes (en TarjetaProducto)
- * - useMemo para filtrado local (evita cálculos innecesarios)
+ * - Debounce 400ms en búsqueda (evita peticiones por cada letra)
  * 
  * SEO:
  * - react-helmet-async actualiza <title> y <meta>
@@ -72,10 +72,17 @@ const TarjetaSkeleton = () => (
     </div>
 );
 
+// Número de productos por página — valor fijo, no necesita ser estado.
+// Si se necesita cambiar, modificar este valor y el backend lo recibe como parámetro.
+const ITEMS_PER_PAGE = 20;
+
 const Catalogo = () => {
     const [searchTerm, setSearchTerm] = useState('');
+    // debouncedSearch es el valor que realmente se envía al servidor.
+    // Se actualiza 400ms después de que el usuario deja de escribir.
+    // Esto evita una petición al servidor por cada letra tecleada.
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage] = useState(20); // 20 productos por página
     const [allProducts, setAllProducts] = useState([]);
     const [loading, setLoading] = useState(false);
     const { mensaje: mensajeCarga, submensaje, isLong } = useLoadingMessage(loading);
@@ -83,7 +90,18 @@ const Catalogo = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [totalProducts, setTotalProducts] = useState(0);
 
-    // ✅ FLUJO: Fetch productos cuando cambia página
+    // Debounce: espera 400ms de inactividad antes de disparar la búsqueda.
+    // Si el usuario sigue escribiendo, resetea el timer.
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm.trim());
+            // Cuando cambia el término de búsqueda, volver a página 1
+            setCurrentPage(1);
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    // ✅ FLUJO: Fetch productos cuando cambia página o término de búsqueda
     useEffect(() => {
         const fetchProducts = async () => {
             try {
@@ -92,12 +110,16 @@ const Catalogo = () => {
                 
                 // Usamos obtenerProductos (con reintentos automáticos) en lugar de
                 // llamar al servidor directamente, para manejar el arranque lento de Render.
-                const { productos, pagination } = await obtenerProductos({
+                const params = {
                     page: currentPage,
-                    limit: itemsPerPage,
-                    sortBy: 'createdAt',
-                    sortDir: -1
-                });
+                    limit: ITEMS_PER_PAGE,
+                    sortBy: debouncedSearch ? undefined : 'createdAt',
+                    sortDir: debouncedSearch ? undefined : -1,
+                };
+                // Solo incluir el parámetro search si hay texto — el backend usa $text
+                if (debouncedSearch) params.search = debouncedSearch;
+
+                const { productos, pagination } = await obtenerProductos(params);
                 setAllProducts(productos || []);
                 
                 const pages = pagination?.pages || 1;
@@ -106,7 +128,7 @@ const Catalogo = () => {
                 setTotalPages(pages);
                 setTotalProducts(total);
                 
-                logger.debug(`Página ${currentPage}/${pages} cargada (${productos?.length || 0} de ${total} productos)`);
+                logger.debug(`Página ${currentPage}/${pages} cargada (${productos?.length || 0} de ${total} productos)${debouncedSearch ? ` [búsqueda: "${debouncedSearch}"]` : ''}`);
                 
             } catch (err) {
                 const errorMsg = err.message || 'No se pudieron cargar los productos';
@@ -119,45 +141,33 @@ const Catalogo = () => {
         };
 
         fetchProducts();
-    }, [currentPage, itemsPerPage]);
+    }, [currentPage, debouncedSearch]);
 
-    // ✅ PERFORMANCE: Filtro local de búsqueda (no re-fetch por cada letra)
-    // Este usa los datos ya cargados en la página actual
-    const productosFiltrados = useMemo(() => {
-        if (!searchTerm) return allProducts;
-        
-        return allProducts.filter(p =>
-            p.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            p.descripcion?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            p.sku?.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    }, [allProducts, searchTerm]);
+    // La lista filtrada es directamente lo que devuelve el servidor.
+    // Ya no hay filtrado local porque la búsqueda es server-side.
+    const productosFiltrados = allProducts;
 
-    // ✅ Manejar cambio de búsqueda
-    const handleSearchChange = (e) => {
-        const newTerm = e.target.value;
-        setSearchTerm(newTerm);
-        // Reset a página 1 cuando comienza nueva búsqueda
-        if (currentPage !== 1) {
-            setCurrentPage(1);
-        }
-    };
+    // ✅ Manejar cambio de búsqueda — solo actualiza el input local.
+    // El debounce de 400ms se encarga de disparar el fetch cuando el usuario para de escribir.
+    const handleSearchChange = useCallback((e) => {
+        setSearchTerm(e.target.value);
+    }, []);
 
     // ✅ Navegar a página anterior
-    const handlePrevPage = () => {
+    const handlePrevPage = useCallback(() => {
         if (currentPage > 1) {
-            setCurrentPage(currentPage - 1);
+            setCurrentPage(prev => prev - 1);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
-    };
+    }, [currentPage]);
 
     // ✅ Navegar a página siguiente
-    const handleNextPage = () => {
+    const handleNextPage = useCallback(() => {
         if (currentPage < totalPages) {
-            setCurrentPage(currentPage + 1);
+            setCurrentPage(prev => prev + 1);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
-    };
+    }, [currentPage, totalPages]);
 
     return (
         <div className="catalogo-container">
@@ -211,7 +221,7 @@ const Catalogo = () => {
                         numberOfItems: productosFiltrados.length,
                         itemListElement: productosFiltrados.slice(0, 10).map((producto, idx) => ({
                             '@type': 'ListItem',
-                            position: (currentPage - 1) * itemsPerPage + idx + 1,
+                            position: (currentPage - 1) * ITEMS_PER_PAGE + idx + 1,
                             url: `https://gaddyel.vercel.app/catalogo/${producto._id}`,
                             item: {
                                 '@type': 'Product',
@@ -408,10 +418,22 @@ const Catalogo = () => {
                                 rounded-2xl
                             ">
                                 <p className="text-[15px] font-medium tracking-tight text-slate-500 dark:text-slate-400 text-center">
-                                    {searchTerm
-                                        ? <>No encontramos productos con <span className="text-indigo-600 dark:text-indigo-400 font-semibold">"{searchTerm}"</span></>
+                                    {debouncedSearch
+                                        ? <>No encontramos productos con <span className="text-indigo-600 dark:text-indigo-400 font-semibold">"{debouncedSearch}"</span></>
                                         : 'No hay productos disponibles en esta página'}
                                 </p>
+                                {/* El servidor buscó en todo el catálogo — si no hay resultados, es búsqueda real vacía */}
+                                {debouncedSearch && (
+                                    <p className="mt-3 text-[13px] text-slate-400 dark:text-slate-500 text-center max-w-xs">
+                                        La búsqueda cubre todos los productos.{' '}
+                                        <button
+                                            onClick={() => setSearchTerm('')}
+                                            className="text-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 underline underline-offset-2 transition-colors duration-300"
+                                        >
+                                            Limpiar búsqueda
+                                        </button>
+                                    </p>
+                                )}
                             </div>
                         )}
 

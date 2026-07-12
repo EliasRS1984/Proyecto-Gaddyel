@@ -186,7 +186,70 @@ const DetalleProducto = () => {
                 </script>
             </Helmet>
 
-            <div className="max-w-6xl mx-auto px-6 py-24 flex flex-col lg:flex-row items-start gap-10">
+            <div className="max-w-6xl mx-auto px-6 py-24 flex flex-col items-start gap-6">
+
+                {/* ── Breadcrumb: Inicio › Catálogo › Nombre del producto ── */}
+                {/* Permite al usuario saber dónde está y volver con un click */}
+                {/* También agrega microdata Schema.org BreadcrumbList para SEO */}
+                <nav
+                    className="w-full mb-2 -mt-10"
+                    aria-label="Ruta de navegación"
+                    itemScope
+                    itemType="https://schema.org/BreadcrumbList"
+                >
+                    <ol className="flex items-center flex-wrap gap-1.5 text-[13px]">
+                        <li
+                            className="flex items-center"
+                            itemProp="itemListElement"
+                            itemScope
+                            itemType="https://schema.org/ListItem"
+                        >
+                            <NavLink
+                                to="/"
+                                itemProp="item"
+                                className="text-slate-400 dark:text-slate-500 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors duration-300 tracking-tight font-medium"
+                            >
+                                <span itemProp="name">Inicio</span>
+                            </NavLink>
+                            <meta itemProp="position" content="1" />
+                        </li>
+                        <li aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none">›</li>
+                        <li
+                            className="flex items-center"
+                            itemProp="itemListElement"
+                            itemScope
+                            itemType="https://schema.org/ListItem"
+                        >
+                            <NavLink
+                                to="/catalogo"
+                                itemProp="item"
+                                className="text-slate-400 dark:text-slate-500 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors duration-300 tracking-tight font-medium"
+                            >
+                                <span itemProp="name">Catálogo</span>
+                            </NavLink>
+                            <meta itemProp="position" content="2" />
+                        </li>
+                        <li aria-hidden="true" className="text-slate-300 dark:text-slate-600 select-none">›</li>
+                        <li
+                            className="flex items-center"
+                            itemProp="itemListElement"
+                            itemScope
+                            itemType="https://schema.org/ListItem"
+                        >
+                            <span
+                                itemProp="name"
+                                className="text-slate-600 dark:text-slate-300 tracking-tight font-semibold line-clamp-1 max-w-[200px] sm:max-w-xs"
+                                aria-current="page"
+                            >
+                                {nombre}
+                            </span>
+                            <meta itemProp="position" content="3" />
+                        </li>
+                    </ol>
+                </nav>
+
+                {/* Las dos columnas arrancan DESPUÉS del breadcrumb */}
+                <div className="w-full flex flex-col lg:flex-row items-start gap-10">
 
                 {/* ── Carrusel de imágenes — sticky en desktop ── */}
                 <div className="lg:w-1/2 w-full lg:sticky lg:top-24" aria-label={`Imágenes de ${nombre}`}>
@@ -347,6 +410,7 @@ const DetalleProducto = () => {
                     </div>
 
                 </div>
+                </div>{/* ← cierre del div interior de dos columnas */}
             </div>
         </>
     );

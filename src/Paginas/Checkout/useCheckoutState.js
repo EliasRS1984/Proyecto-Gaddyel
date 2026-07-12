@@ -46,18 +46,30 @@ export const useCheckoutState = () => {
         const saved = localStorage.getItem('checkoutDraft');
         if (saved) {
             try {
-                return JSON.parse(saved);
+                const parsed = JSON.parse(saved);
+                // Verificar que el borrador no tenga más de 24h (PII no debe quedar para siempre)
+                const MAX_DRAFT_AGE_MS = 24 * 60 * 60 * 1000;
+                if (parsed._savedAt && Date.now() - parsed._savedAt > MAX_DRAFT_AGE_MS) {
+                    localStorage.removeItem('checkoutDraft');
+                    return INITIAL_FORM_STATE;
+                }
+                // Eliminar el campo interno antes de usarlo como formData
+                const { _savedAt: _removed, ...formDataRestored } = parsed;
+                return formDataRestored;
             } catch {
+                localStorage.removeItem('checkoutDraft');
                 return INITIAL_FORM_STATE;
             }
         }
         return INITIAL_FORM_STATE;
     });
 
-    // Auto-guardar borrador en localStorage
+    // Auto-guardar borrador en localStorage con marca de tiempo.
+    // El borrador expira en 24h para no dejar datos personales (PII) guardados indefinidamente.
+    // Se limpia al completar el pago en handleSubmit.
     useEffect(() => {
         const timer = setTimeout(() => {
-            localStorage.setItem('checkoutDraft', JSON.stringify(formData));
+            localStorage.setItem('checkoutDraft', JSON.stringify({ ...formData, _savedAt: Date.now() }));
         }, 500);
         return () => clearTimeout(timer);
     }, [formData]);

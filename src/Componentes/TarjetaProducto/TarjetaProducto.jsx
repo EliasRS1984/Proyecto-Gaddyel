@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import ImageOptimizer from '../ImageOptimizer.jsx';
 import { formatPriceWithSymbol } from '../../utils/formatPrice.js';
+import { useShippingConfig } from '../../hooks/useShippingConfig.js';
 
 // ============================================================
 // ¿QUÉ ES ESTO?
@@ -32,6 +33,10 @@ import { formatPriceWithSymbol } from '../../utils/formatPrice.js';
 const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
     const altText = `${producto.nombre} personalizado con logo para centros de estética - Gaddyel`;
     const productUrl = `/catalogo/${producto._id}`;
+
+    // Lee la cantidad mínima del servidor para el chip informativo B2B.
+    // useShippingConfig usa un singleton con caché — no genera peticiones extra.
+    const { cantidadMinima } = useShippingConfig();
 
     return (
         // Schema.org Product — permite a Google mostrar precio y disponibilidad
@@ -111,14 +116,30 @@ const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
                         </div>
                     )}
 
+                    {/* Chip B2B: informa la cantidad mínima de pedido al comprador */}
+                    {/* Clave para clientes que llegan desde Google sin conocer las reglas */}
+                    <span className="inline-flex items-center gap-1 w-fit
+                        px-2.5 py-1 rounded-full
+                        bg-slate-100 dark:bg-slate-800
+                        border border-slate-200/70 dark:border-slate-700/70
+                        text-[11px] font-semibold tracking-tight
+                        text-slate-500 dark:text-slate-400">
+                        <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        Mín. {cantidadMinima} unidades
+                    </span>
+
                     {/* CTA — ancho completo para que nunca quede cortado */}
+                    {/* Design System: paleta indigo/slate — prohibido purple-pink */}
                     <NavLink
                         to={productUrl}
                         tabIndex={-1}
                         aria-hidden="true"
                         className="w-full inline-flex items-center justify-center gap-1.5
                             px-4 py-2.5 rounded-2xl
-                            bg-gradient-to-br from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600
+                            bg-indigo-600 hover:bg-indigo-700
+                            dark:bg-indigo-500 dark:hover:bg-indigo-600
                             text-white text-[13px] font-semibold tracking-tight
                             transition-all duration-500 ease-out"
                     >

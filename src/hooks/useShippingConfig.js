@@ -36,7 +36,10 @@ const DEFAULTS = {
 let cachedConfig = null;
 let fetchPromise = null;
 let lastFetchTime = 0;
-const REFRESH_INTERVAL_MS = 5000;
+// La config de envío cambia solo cuando el admin la modifica manualmente.
+// 60 segundos es suficiente para reflejar cambios sin saturar el servidor.
+// El re-fetch en foco de ventana cubre el caso de que el admin haya cambiado el valor.
+const REFRESH_INTERVAL_MS = 60000;
 
 const fetchConfig = ({ force = false } = {}) => {
     const now = Date.now();
@@ -94,30 +97,22 @@ export const useShippingConfig = () => {
 
         syncConfig();
 
-        const intervalId = window.setInterval(() => {
-            fetchConfig().then((result) => {
-                if (!cancelled) {
-                    setConfig(result);
-                }
-            });
-        }, REFRESH_INTERVAL_MS);
-
+        // Re-fetch al recuperar el foco: cubre el caso de que el admin haya cambiado
+        // la configuración mientras el usuario tenía la pestaña en segundo plano.
+        // ¿El carrito sigue mostrando valores viejos? Minimiza y restaura la pestaña.
         const handleFocus = () => {
-            fetchConfig({ force: true }).then((result) => {
-                if (!cancelled) {
-                    setConfig(result);
-                }
-            });
+            if (!cancelled) {
+                fetchConfig({ force: true }).then((result) => {
+                    if (!cancelled) setConfig(result);
+                });
+            }
         };
 
         window.addEventListener('focus', handleFocus);
-        document.addEventListener('visibilitychange', handleFocus);
 
         return () => {
             cancelled = true;
-            window.clearInterval(intervalId);
             window.removeEventListener('focus', handleFocus);
-            document.removeEventListener('visibilitychange', handleFocus);
         };
     }, []);
 

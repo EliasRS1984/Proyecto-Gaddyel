@@ -26,6 +26,7 @@
 
 import { createContext, useState, useEffect, useCallback, useMemo } from 'react';
 import * as authService from '../Servicios/authService';
+import { jwtDecode } from 'jwt-decode';
 
 export const AuthContext = createContext();
 
@@ -41,14 +42,36 @@ export const AuthProvider = ({ children }) => {
     // ======== VERIFICACIÓN INICIAL DE SESIÓN ========
     // Al abrir el sitio por primera vez, esta función revisa si el usuario
     // ya tenía una sesión guardada en el navegador y la restaura.
+    // También verifica que el token no haya expirado para no dejar al usuario
+    // en un estado "autenticado" con credenciales vencidas (OWASP A07).
     useEffect(() => {
         const verificarAutenticacion = () => {
             const token = authService.obtenerToken();
             const clienteLocal = authService.obtenerClienteLocal();
 
             if (token && clienteLocal) {
-                setCliente(clienteLocal);
-                setIsAuthenticated(true);
+                // Verificar expiración del token antes de aceptarlo como válido.
+                // Un token expirado en localStorage no debe contar como sesión activa.
+                try {
+                    const { exp } = jwtDecode(token);
+                    const tokenExpirado = exp && Date.now() / 1000 > exp;
+
+                    if (tokenExpirado) {
+                        // Limpiar sesión vencida silenciosamente — el usuario verá
+                        // el formulario de login sin un mensaje de error confuso.
+                        authService.logout();
+                        setCliente(null);
+                        setIsAuthenticated(false);
+                    } else {
+                        setCliente(clienteLocal);
+                        setIsAuthenticated(true);
+                    }
+                } catch {
+                    // Token malformado → limpiar y tratar como sin sesión
+                    authService.logout();
+                    setCliente(null);
+                    setIsAuthenticated(false);
+                }
             } else {
                 setCliente(null);
                 setIsAuthenticated(false);
