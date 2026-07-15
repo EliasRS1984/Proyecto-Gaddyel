@@ -11,6 +11,7 @@ import ScrollReveal from '../Componentes/Layout/ScrollReveal/ScrollReveal.jsx';
 import ParallaxBackground from '../Componentes/UI/ParallaxBackground/ParallaxBackground.jsx';
 import FaqItem from '../Componentes/FaqItem';
 import ImagenArticulo from '../Activos/Imagenes/imagen-articulo/imagen-articulo.jpg';
+import ImagenArticuloDesktop from '../Activos/Imagenes/imagen-articulo/imagen-articulo-desktop.png';
 import TarjetaProducto from '../Componentes/TarjetaProducto/TarjetaProducto.jsx';
 import ImageOptimizer from '../Componentes/ImageOptimizer.jsx';
 import { logger } from '../utils/logger';
@@ -352,16 +353,29 @@ No solo vendemos blanquería. Ayudamos a que cada detalle de tu espacio transmit
                                         transition-all duration-500 ease-out
                                         hover:shadow-lg hover:border-indigo-200/60 dark:hover:border-indigo-800/60
                                     ">
-                                        {/* object-cover + h-full asegura que llene igual espacio que el texto */}
-                                        <ImageOptimizer
-                                            src={ImagenArticulo}
-                                            alt="Blanquería personalizada Gaddyel - Toallas y batas bordadas de alta calidad"
-                                            className="w-full h-full object-cover"
-                                            width={512}
-                                            height={512}
-                                            loading="lazy"
-                                            crop="fill"
-                                        />
+                                        {/* Imagen responsive: desktop vs móvil.
+                                         * El navegador elige y descarga UNA SOLA imagen según el ancho de pantalla.
+                                         * ≥ 768px (md) → imagen-articulo-desktop (proporción horizontal)
+                                         * < 768px       → imagen-articulo (proporción vertical/cuadrada)
+                                         *
+                                         * ¿Se muestra la imagen incorrecta? Verificar que ambos archivos
+                                         * existan en src/Activos/Imagenes/imagen-articulo/
+                                         */}
+                                        <picture className="w-full h-full">
+                                            {/* Fuente para escritorio: se activa a partir de 768px (breakpoint md de Tailwind) */}
+                                            <source
+                                                media="(min-width: 768px)"
+                                                srcSet={ImagenArticuloDesktop}
+                                            />
+                                            {/* Fuente para móvil: imagen original, optimizada para pantallas angostas */}
+                                            <img
+                                                src={ImagenArticulo}
+                                                alt="Blanquería personalizada Gaddyel - Toallas y batas bordadas de alta calidad"
+                                                className="w-full h-full object-cover"
+                                                loading="lazy"
+                                                decoding="async"
+                                            />
+                                        </picture>
                                         {/* Overlay sutil que unifica la imagen con la paleta Slate del sitio */}
                                         <div className="absolute inset-0 bg-gradient-to-t from-slate-900/20 to-transparent" aria-hidden="true" />
                                     </div>
