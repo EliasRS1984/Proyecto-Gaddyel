@@ -273,7 +273,7 @@ const Catalogo = () => {
                         border border-indigo-200/60 dark:border-indigo-800/60
                         px-4 py-1.5 rounded-full
                     ">
-                        Blanquería · Bordado Industrial · Personalización
+                        Blanquería Profesional Personalizada...
                     </span>
 
                     <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
