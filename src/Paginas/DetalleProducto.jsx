@@ -24,11 +24,13 @@ import { useCart } from '../Context/CartContext';
 import { obtenerProductoPorId } from '../Servicios/productosService';
 import { formatPriceWithSymbol } from '../utils/formatPrice';
 import { logger } from '../utils/logger';
+import { getProductIdFromRoute, seoMeta } from '../utils/seoMeta';
 
 // ======== COMPONENTE PRINCIPAL ========
 
 const DetalleProducto = () => {
-    const { id } = useParams();
+    const { id: routeId } = useParams();
+    const id = getProductIdFromRoute(routeId);
     const navigate = useNavigate();
     const { addToCart } = useCart();
 
@@ -144,9 +146,14 @@ const DetalleProducto = () => {
         imagenes = [],
         personalizable = false,
         precio = 0,
-        cantidadUnidades = 1,
-        categoria = 'Producto'
+        cantidadUnidades = 1
     } = productoData;
+    const productId = productoData._id || id;
+    const productSeo = seoMeta.product(productoData, productId);
+    const stockValue = productoData.stock;
+    const availability = stockValue !== null && stockValue !== undefined && stockValue !== '' && Number.isFinite(Number(stockValue))
+        ? Number(stockValue) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
+        : undefined;
 
     // ======== RENDER PRINCIPAL ========
 
@@ -154,34 +161,36 @@ const DetalleProducto = () => {
         <>
             {/* SEO — Google puede mostrar precio e imágenes en resultados de búsqueda */}
             <Helmet>
-                <title>{`${nombre} Personalizado | ${categoria} con Logo Bordado | Gaddyel`}</title>
-                <meta name="description" content={`${descripcionCompleta.substring(0, 145)}... Personalizado con logo bordado. Desde 12 unidades. Envíos a Argentina.`} />
-                <meta name="keywords" content={`${nombre}, ${categoria} personalizado, bordado logo, estética spa, gaddyel`} />
+                <title>{productSeo.title}</title>
+                <meta name="description" content={productSeo.description} />
                 <meta name="robots" content="index, follow" />
-                <link rel="canonical" href={`https://gaddyel.vercel.app/catalogo/${id}`} />
-                <meta property="og:title" content={`${nombre} Personalizado | Gaddyel`} />
-                <meta property="og:description" content={`${descripcionCompleta.substring(0, 145)}... Personalizable con logo bordado.`} />
+                <link rel="canonical" href={productSeo.canonical} />
+                <meta property="og:title" content={productSeo.og.title} />
+                <meta property="og:description" content={productSeo.og.description} />
                 <meta property="og:type" content="product" />
-                <meta property="og:image" content={imagenes[0]?.src || productoData.imagenSrc} />
-                <meta property="og:url" content={`https://gaddyel.vercel.app/catalogo/${id}`} />
+                <meta property="og:image" content={imagenes[0]?.src || productoData.imagenSrc || productSeo.og.image} />
+                <meta property="og:url" content={productSeo.og.url} />
                 <meta property="og:site_name" content="Gaddyel" />
                 <meta property="og:locale" content="es_AR" />
                 <script type="application/ld+json">
                     {JSON.stringify({
                         "@context": "https://schema.org/",
                         "@type": "Product",
-                        "@id": `https://gaddyel.vercel.app/catalogo/${id}`,
+                        "@id": productSeo.canonical,
                         "name": nombre,
                         "description": descripcionCompleta,
-                        "image": imagenes.map(img => img.src || img),
+                        "image": imagenes.length
+                            ? imagenes.map(img => img.src || img)
+                            : [productoData.imagenSrc].filter(Boolean),
+                        "sku": productoData.sku || id,
                         "brand": { "@type": "Brand", "name": "Gaddyel" },
-                        "offers": {
+                        "offers": Number.isFinite(Number(precio)) && Number(precio) > 0 ? {
                             "@type": "Offer",
-                            "url": `https://gaddyel.vercel.app/catalogo/${id}`,
+                            "url": productSeo.canonical,
                             "priceCurrency": "ARS",
-                            "price": precio.toString(),
-                            "availability": "https://schema.org/InStock"
-                        }
+                            "price": Number(precio),
+                            ...(availability ? { availability } : {})
+                        } : undefined
                     })}
                 </script>
             </Helmet>
@@ -289,9 +298,9 @@ const DetalleProducto = () => {
 
                     {/* ── Características ── */}
                     <div className="mb-6">
-                        <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-400 dark:text-slate-400 mb-3">
+                        <h2 className="text-[11px] font-semibold tracking-[0.12em] uppercase text-slate-400 dark:text-slate-400 mb-3">
                             Características
-                        </p>
+                        </h2>
                         <ul className="space-y-2">
                             {[
                                 { label: 'Material', value: material },

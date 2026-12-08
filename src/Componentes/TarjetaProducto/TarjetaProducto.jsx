@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import ImageOptimizer from '../ImageOptimizer.jsx';
 import { formatPriceWithSymbol } from '../../utils/formatPrice.js';
 import { useShippingConfig } from '../../hooks/useShippingConfig.js';
+import { productPath } from '../../utils/seoMeta.js';
 
 // ============================================================
 // ¿QUÉ ES ESTO?
@@ -12,8 +13,7 @@ import { useShippingConfig } from '../../hooks/useShippingConfig.js';
 //
 // ¿CÓMO FUNCIONA?
 //   1. Recibe los datos del producto desde Catalogo.jsx o Inicio.jsx
-//   2. Renderiza con microdata Schema.org (Google puede leer el precio
-//      y mostrarlo directamente en los resultados de búsqueda)
+//   2. Enlaza a una ficha propia, donde se publica el marcado Product
 //   3. Click en imagen o título → /catalogo/:id
 //   4. Click en "Ver detalles" → misma ruta
 //
@@ -31,16 +31,16 @@ import { useShippingConfig } from '../../hooks/useShippingConfig.js';
  * @param {boolean} showPrice  - Si mostrar el precio (default: true)
  */
 const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
-    const altText = `${producto.nombre} personalizado con logo para centros de estética - Gaddyel`;
-    const productUrl = `/catalogo/${producto._id}`;
+    const isVincha = /vincha/i.test(producto.nombre || '');
+    const altText = `${producto.nombre}${isVincha ? ' para skincare y tratamientos faciales' : ' para estética y spa'}${producto.personalizable ? ' personalizable' : ''}`;
+    const productUrl = productPath(producto.nombre, producto._id);
 
     // Lee la cantidad mínima del servidor para el chip informativo B2B.
     // useShippingConfig usa un singleton con caché — no genera peticiones extra.
     const { cantidadMinima } = useShippingConfig();
 
     return (
-        // Schema.org Product — permite a Google mostrar precio y disponibilidad
-        // en los resultados de búsqueda (Rich Snippets)
+        // El marcado Product se reserva para la ficha individual del producto.
         <article
             className="group flex flex-col h-full
                 bg-white/80 dark:bg-slate-900/80
@@ -50,8 +50,6 @@ const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
                 shadow-sm hover:shadow-lg hover:shadow-slate-200/60 dark:hover:shadow-slate-950/60
                 transition-all duration-500 ease-out
                 hover:-translate-y-0.5"
-            itemScope
-            itemType="https://schema.org/Product"
         >
             {/* ── Imagen + Título — un único NavLink para ambos ── */}
             {/* Un solo link evita ruido de accesibilidad (3 links al mismo destino) */}
@@ -70,7 +68,6 @@ const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
                         className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                         loading="lazy"
                         crop="fill"
-                        itemProp="image"
                     />
                 </div>
 
@@ -78,7 +75,6 @@ const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
                 <div className="px-5 pt-5 pb-2">
                     <h2
                         className="text-[15px] font-semibold tracking-tight text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors duration-500 ease-out"
-                        itemProp="name"
                     >
                         {producto.nombre}
                     </h2>
@@ -90,26 +86,17 @@ const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
                 {/* Descripción */}
                 <p
                     className="text-[13px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed"
-                    itemProp="description"
                 >
                     {producto.descripcion}
                 </p>
 
                 {/* Precio + botón — apilados verticalmente para que el botón nunca se corte */}
                 <div className="flex flex-col gap-3 mt-auto">
-                    {/* Precio con microdata Offer — Google lo indexa */}
+                    {/* Precio del producto para la consulta previa a la ficha */}
                     {showPrice && producto.precio && (
-                        <div
-                            itemProp="offers"
-                            itemScope
-                            itemType="https://schema.org/Offer"
-                        >
-                            <meta itemProp="priceCurrency" content="ARS" />
-                            <link itemProp="availability" href="https://schema.org/InStock" />
+                        <div>
                             <span
                                 className="text-[18px] font-bold tracking-tight text-slate-800 dark:text-slate-100"
-                                itemProp="price"
-                                content={producto.precio}
                             >
                                 {formatPriceWithSymbol(producto.precio)}
                             </span>
@@ -124,6 +111,7 @@ const TarjetaProducto = React.memo(({ producto, showPrice = true }) => {
                         border border-slate-200/70 dark:border-slate-700/70
                         text-[11px] font-semibold tracking-tight
                         text-slate-500 dark:text-slate-400">
+                    Diseños exclusivos
                     </span>
 
                     {/* CTA — ancho completo para que nunca quede cortado */}

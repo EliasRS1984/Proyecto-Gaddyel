@@ -81,10 +81,6 @@ const NuestroProceso = () => {
                     name="description" 
                     content="Conocé cómo llevamos a cabo la personalización de tu blanquería: desde el diseño hasta la entrega. Proceso transparente y garantizado."
                 />
-                <meta
-                    name="keywords"
-                    content="proceso personalización, bordado, diseño textiles, garantía, gaddyel"
-                />
                 <meta name="robots" content="index, follow" />
                 <link rel="canonical" href="https://gaddyel.vercel.app/proceso" />
                 <meta property="og:title" content="Nuestro Proceso - Gaddyel" />

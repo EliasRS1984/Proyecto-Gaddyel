@@ -4,12 +4,13 @@ import TarjetaProducto from '../Componentes/TarjetaProducto/TarjetaProducto.jsx'
 import { logger } from '../utils/logger';
 import { obtenerProductos } from '../Servicios/productosService';
 import useLoadingMessage from '../hooks/useLoadingMessage';
+import { productPath, seoMeta, SITE_URL } from '../utils/seoMeta';
 
 /**
  * FLUJO DE DATOS - Página Catálogo (Paginación Manual Simple)
  * 
  * ARQUITECTURA:
- * 1. Usuario entra a /catalogo?page=1 (o sin parámetro = página 1)
+ * 1. Usuario entra a /catalogo (puede traer ?search= para prefiltrar)
  * 2. useEffect detecta cambio en currentPage
  * 3. Fetch: GET /api/productos?page=1&limit=20
  * 4. Backend retorna: { data: [...productos], pagination: { pages, total, page } }
@@ -20,7 +21,7 @@ import useLoadingMessage from '../hooks/useLoadingMessage';
  * VENTAJAS DE ESTA SOLUCIÓN:
  * ✅ Simple: Sin dependencias complejas (sin Intersection Observer)
  * ✅ Escalable: Funciona con 13 productos o 10,000
- * ✅ SEO-friendly: URLs como ?page=1, ?page=2 (indexables)
+ * ✅ El catálogo mantiene una URL canónica; la paginación es estado de interfaz
  * ✅ Control total: Usuario controla cuándo cargar más
  * ✅ Mantenible: Código claro y fácil de debuguear
  * ✅ Performance: Solo 20 items por página en memoria
@@ -43,7 +44,7 @@ import useLoadingMessage from '../hooks/useLoadingMessage';
  * 
  * SEO:
  * - react-helmet-async actualiza <title> y <meta>
- * - Canonical URL con parámetro ?page (para cada página)
+ * - Canonical único para /catalogo; búsquedas y páginas de interfaz no generan URLs SEO
  * - HTML5 semántico: <main>, <article>, role="grid"
  * - Open Graph para compartir en redes
  */
@@ -76,12 +77,17 @@ const TarjetaSkeleton = () => (
 // Si se necesita cambiar, modificar este valor y el backend lo recibe como parámetro.
 const ITEMS_PER_PAGE = 20;
 
+const getInitialSearchTerm = () => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('search')?.trim() || '';
+};
+
 const Catalogo = () => {
-    const [searchTerm, setSearchTerm] = useState('');
+    const [searchTerm, setSearchTerm] = useState(getInitialSearchTerm);
     // debouncedSearch es el valor que realmente se envía al servidor.
     // Se actualiza 400ms después de que el usuario deja de escribir.
     // Esto evita una petición al servidor por cada letra tecleada.
-    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState(getInitialSearchTerm);
     const [currentPage, setCurrentPage] = useState(1);
     const [allProducts, setAllProducts] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -169,88 +175,42 @@ const Catalogo = () => {
         }
     }, [currentPage, totalPages]);
 
+    const pageSeo = seoMeta.page('catalogo', { path: '/catalogo' });
+
     return (
         <div className="catalogo-container">
             <Helmet>
-                <title>{currentPage > 1 ? `Página ${currentPage} - ` : ''}Catálogo de Blanquería Personalizada | Vinchas, Batas y Toallas | Gaddyel</title>
-                <meta
-                    name="description"
-                    content={`Explore nuestro catálogo completo: vinchas para tratamientos faciales, batas bordadas con logo para spa, toallas personalizadas y más. Entrega a nivel nacional. Personalización con mínimos bajos${currentPage > 1 ? ` - Página ${currentPage}` : ''}.`}
-                />
-                <meta
-                    name="keywords"
-                    content="catálogo blanquería, vinchas spa, batas personalizadas, toallas bordadas, productos estética, personalización industrial, gaddyel"
-                />
+                <title>{pageSeo.title}</title>
+                <meta name="description" content={pageSeo.description} />
                 <meta name="robots" content="index, follow" />
-                <link rel="canonical" href={`https://gaddyel.vercel.app/catalogo${currentPage > 1 ? `?page=${currentPage}` : ''}`} />
-                <meta
-                    property="og:title"
-                    content={`Catálogo Completo - Blanquería Personalizada Gaddyel${currentPage > 1 ? ` - Página ${currentPage}` : ''}`}
-                />
-                <meta
-                    property="og:description"
-                    content="Descubra productos premium con personalización industrial. Mínimo 12 unidades. Envíos a Argentina."
-                />
+                <link rel="canonical" href={pageSeo.canonical} />
+                <meta property="og:title" content={pageSeo.og.title} />
+                <meta property="og:description" content={pageSeo.og.description} />
                 <meta property="og:type" content="website" />
-                <meta property="og:url" content={`https://gaddyel.vercel.app/catalogo${currentPage > 1 ? `?page=${currentPage}` : ''}`} />
-                <meta property="og:image" content="https://gaddyel.vercel.app/og-catalogo.jpg" />
+                <meta property="og:url" content={pageSeo.og.url} />
+                <meta property="og:image" content={pageSeo.og.image} />
                 <meta property="og:image:width" content="1200" />
                 <meta property="og:image:height" content="630" />
-                
-                {/* Paginación SEO: Prev/Next para páginas múltiples */}
-                {currentPage > 1 && (
-                    <link 
-                        rel="prev" 
-                        href={`https://gaddyel.vercel.app/catalogo${currentPage === 2 ? '' : `?page=${currentPage - 1}`}`} 
-                    />
-                )}
-                {currentPage < totalPages && (
-                    <link 
-                        rel="next" 
-                        href={`https://gaddyel.vercel.app/catalogo?page=${currentPage + 1}`} 
-                    />
-                )}
 
                 {/* Schema.org - ItemList para catálogo de productos */}
                 <script type="application/ld+json">
                     {JSON.stringify({
                         '@context': 'https://schema.org',
                         '@type': 'ItemList',
-                        name: 'Catálogo de Blanquería Premium para Spa - Gaddyel',
-                        description: 'Productos personalizables para centros de estética y spa: toallas, batas de satén, vinchas faciales, pads de limpieza',
+                        name: 'Blanquería personalizada para estética y spa - Gaddyel',
+                        description: 'Vinchas faciales para skincare, batas y toallas bordadas para centros de estética, spas y gabinetes.',
                         numberOfItems: productosFiltrados.length,
-                        itemListElement: productosFiltrados.slice(0, 10).map((producto, idx) => ({
+                        itemListElement: productosFiltrados.map((producto, idx) => ({
                             '@type': 'ListItem',
                             position: (currentPage - 1) * ITEMS_PER_PAGE + idx + 1,
-                            url: `https://gaddyel.vercel.app/catalogo/${producto._id}`,
-                            item: {
-                                '@type': 'Product',
-                                name: producto.nombre,
-                                description: producto.descripcion || 'Producto personalizable de alta calidad',
-                                image: producto.imagenSrc,
-                                sku: producto.sku || producto._id,
-                                brand: {
-                                    '@type': 'Brand',
-                                    name: 'Gaddyel'
-                                },
-                                offers: {
-                                    '@type': 'Offer',
-                                    url: `https://gaddyel.vercel.app/catalogo/${producto._id}`,
-                                    priceCurrency: 'ARS',
-                                    price: producto.precio,
-                                    availability: producto.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
-                                    seller: {
-                                        '@type': 'Organization',
-                                        name: 'Gaddyel'
-                                    }
-                                }
-                            }
+                            url: `${SITE_URL}${productPath(producto.nombre, producto._id)}`,
+                            name: producto.nombre
                         }))
                     })}
                 </script>
             </Helmet>
 
-            <main className="w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10">
+            <div className="w-full max-w-7xl mx-auto px-4 md:px-8 lg:px-12 py-10">
 
                 {/* ===== ENCABEZADO CON ADN DE MARCA ===== */}
                 {/* Mismo tratamiento glassmorphism que el Hero de Inicio */}
@@ -273,7 +233,7 @@ const Catalogo = () => {
                         border border-indigo-200/60 dark:border-indigo-800/60
                         px-4 py-1.5 rounded-full
                     ">
-                        Blanquería Profesional Personalizada...
+                        Blanquería profesional personalizada
                     </span>
 
                     <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
@@ -283,12 +243,12 @@ const Catalogo = () => {
                                 text-slate-800 dark:text-slate-100
                                 leading-tight mb-2
                             ">
-                                Catálogo de{' '}
-                                <span className="text-indigo-700 dark:text-indigo-400">Productos</span>
+                                Blanquería para{' '}
+                                <span className="text-indigo-700 dark:text-indigo-400">estética y spa</span>
                             </h1>
                             {/* Contexto de negocio — no aplica a ningún otro catálogo genérico */}
                             <p className="text-[13px] font-medium tracking-tight text-slate-500 dark:text-slate-400">
-                                Para centros de estética, spa y gabinetes profesionales
+                                Vinchas skincare, Batas y Toallas bordadas para Gabinetes profesionales.
                             </p>
                         </div>
 
@@ -513,7 +473,7 @@ const Catalogo = () => {
                         )}
                     </>
                 )}
-            </main>
+            </div>
         </div>
     );
 };

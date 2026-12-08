@@ -16,10 +16,6 @@ const Contacto = () => {
                     name="description" 
                     content="Contactanos para conocer nuestras opciones de personalización. Asesoramiento gratuito sobre bordado de logos, mínimos y envíos a todo Argentina."
                 />
-                <meta
-                    name="keywords"
-                    content="contactar gaddyel, asesor personalización, bordado logos, blanquería personalizada, consulta gratis"
-                />
                 <meta name="robots" content="index, follow" />
                 <link rel="canonical" href="https://gaddyel.vercel.app/contacto" />
                 <meta property="og:title" content="Contacto - Gaddyel Blanquería Personalizada" />

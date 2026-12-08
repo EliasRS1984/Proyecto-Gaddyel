@@ -5,7 +5,7 @@
 //
 // ¿CÓMO FUNCIONA?
 // 1. Cada página importa { seoMeta } y llama a seoMeta.page('nombre').
-// 2. Recibe un objeto con title, description, keywords, canonical y og
+// 2. Recibe un objeto con title, description, canonical y og
 //    listos para pasar a react-helmet-async.
 // 3. Para páginas de productos se usa seoMeta.product(producto, id),
 //    que genera título y descripción dinámica a partir del producto.
@@ -22,69 +22,54 @@ const BRAND = 'Gaddyel';
 // Lee el dominio del sitio desde la variable de entorno.
 // Si no está definida, usa el dominio de producción actual como respaldo.
 // Para cambiarlo: agregar VITE_SITE_URL=https://tudominio.com en el archivo .env
-const DOMAIN = import.meta.env.VITE_SITE_URL || 'https://gaddyel.vercel.app';
+export const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://gaddyel.vercel.app').replace(/\/$/, '');
+const DOMAIN = SITE_URL;
 const PHONE = SCHEMA_CONTACT.telephone;
 const EMAIL = SCHEMA_CONTACT.email;
 
-// Palabras clave agrupadas por intención de búsqueda
-const KEYWORDS = {
-  brand: 'Gaddyel, gaddyel blanquería',
-  
-  core: [
-    'vinchas personalizadas',
-    'batas con logo bordado',
-    'toallas bordadas personalizadas',
-    'blanquería personalizada spa',
-    'insumos textiles estética',
-  ],
-  
-  niche: [
-    'vinchas para tratamientos faciales',
-    'batas con logo para spa',
-    'toallas bordadas para centros estética',
-    'blanquería para gabinetes',
-    'regalos empresariales pacientes',
-  ],
-  
-  commercial: [
-    'comprar blanquería personalizada',
-    'bordado industrial mínimo bajo',
-    'envíos a todo Argentina',
-    'blanquería premium estética',
-  ]
+export const slugifyProductName = (name) => String(name || 'producto')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '') || 'producto';
+
+export const getProductIdFromRoute = (routeId) => {
+  const value = String(routeId || '');
+  const mongoId = value.match(/(?:^|-)([a-f\d]{24})$/i);
+  return mongoId ? mongoId[1] : value;
 };
+
+export const productPath = (name, id) => `/catalogo/${slugifyProductName(name)}-${id}`;
 
 /**
  * Configuración de metadatos por página
  * Estructura:
  * {
- *   title: string (60-70 chars ideal para Google)
- *   description: string (155-160 chars ideal)
- *   keywords: string (top 5-7 keywords)
+ *   title: string (claro, único y fiel al contenido de la página)
+ *   description: string (resumen conciso del contenido visible)
  *   og: { title, description, type, image? }
  * }
  */
 const PAGES = {
   inicio: {
-    title: 'Vinchas y Batas Personalizadas para Estética y Spa | Gaddyel Blanquería',
-    description: 'Potenciá la imagen de tu centro de estética con blanquería personalizada de alta calidad. Vinchas, batas y toallas con tu logo bordado. Pedidos desde 12 unidades. Envíos a todo el país.',
-    keywords: 'vinchas personalizadas, batas con logo, toallas bordadas, blanquería estética, personalización bordado',
+    title: 'Blanquería personalizada para estética y spa | Gaddyel',
+    description: 'Blanquería profesional para centros de estética, spas y gabinetes. Vinchas para skincare y tratamientos faciales, batas y toallas bordadas con tu logo. Envíos en Argentina.',
     og: {
       type: 'website',
-      title: 'Gaddyel - Blanquería Premium Personalizada para Spa y Estética',
-      description: 'Elevá tu marca con blanquería personalizada. Vinchas, batas y toallas bordadas. Desde 12 unidades. Argentina.',
+      title: 'Blanquería personalizada para estética y spa | Gaddyel',
+      description: 'Vinchas para skincare, batas y toallas bordadas para centros de estética, spas y gabinetes. Envíos en Argentina.',
       image: `${DOMAIN}/og-home.jpg`
     }
   },
   
   catalogo: {
-    title: 'Catálogo de Blanquería Personalizada | Vinchas, Batas y Toallas | Gaddyel',
-    description: 'Explore nuestro catálogo completo: vinchas para tratamientos faciales, batas bordadas con logo para spa, toallas personalizadas y más. Entrega a nivel nacional. Personalización con mínimos bajos.',
-    keywords: 'catálogo blanquería, vinchas spa, batas personalizadas, toallas bordadas, productos estética',
+    title: 'Blanquería para estética y spa: vinchas, batas y toallas | Gaddyel',
+    description: 'Encontrá vinchas personalizadas para skincare y tratamientos faciales, batas y toallas bordadas para centros de estética, spas y gabinetes. Envíos en Argentina.',
     og: {
       type: 'website',
-      title: 'Catálogo Completo - Blanquería Personalizada Gaddyel',
-      description: 'Descubra products premium con personalización industrial. Mínimo 12 unidades.',
+      title: 'Blanquería para estética y spa: vinchas, batas y toallas | Gaddyel',
+      description: 'Vinchas para skincare y tratamientos faciales, batas y toallas bordadas para profesionales. Envíos en Argentina.',
       image: `${DOMAIN}/og-catalogo.jpg`
     }
   },
@@ -92,7 +77,6 @@ const PAGES = {
   contacto: {
     title: 'Contactar Gaddyel | Personalización de Blanquería para Estética y Spa',
     description: 'Contactanos para conocer nuestras opciones de personalización. Asesoramiento gratuito sobre bordado de logos, mínimos y envíos a todo Argentina.',
-    keywords: 'contactar gaddyel, asesor personalización, bordado logos, blanquería personalizada',
     og: {
       type: 'website',
       title: 'Contacto - Gaddyel Blanquería Personalizada',
@@ -102,13 +86,12 @@ const PAGES = {
   },
   
   nosotros: {
-    title: 'Quiénes Somos | Gaddyel - Blanquería Premium para Profesionales de la Estética',
-    description: 'Gaddyel es tu aliado en elevar la identidad de marca de tu centro estético. Especialistas en blanquería personalizada de calidad: vinchas, batas y toallas bordadas para spas y gabinetes en Argentina.',
-    keywords: 'quiénes somos, blanquería premium, marca estética, personalización textiles',
+    title: 'Sobre Gaddyel | Blanquería personalizada para estética y spa',
+    description: 'Conocé Gaddyel: blanquería profesional personalizada para centros de estética, spas y gabinetes. Vinchas faciales, batas y toallas con bordado de logo.',
     og: {
       type: 'website',
-      title: 'Quiénes Somos - Gaddyel',
-      description: 'La historia detrás de Gaddyel: pasión por la calidad y el detalle.',
+      title: 'Sobre Gaddyel | Blanquería personalizada para estética y spa',
+      description: 'Blanquería profesional personalizada para centros de estética, spas y gabinetes. Vinchas faciales, batas y toallas con bordado de logo.',
       image: `${DOMAIN}/og-about.jpg`
     }
   },
@@ -116,7 +99,6 @@ const PAGES = {
   proceso: {
     title: 'Nuestro Proceso de Personalización | Gaddyel Blanquería',
     description: 'Conocé cómo llevamos a cabo la personalización de tu blanquería: desde el diseño hasta la entrega. Proceso transparente y garantizado.',
-    keywords: 'proceso personalización, bordado, diseño textiles, garantía',
     og: {
       type: 'website',
       title: 'Nuestro Proceso - Gaddyel',
@@ -131,7 +113,7 @@ const PAGES = {
  * 
  * @param {string} pageName - Nombre de la página ('inicio', 'catalogo', etc.)
  * @param {Object} options - Opciones adicionales
- * @returns {Object} { title, description, keywords, og, canonical }
+ * @returns {Object} { title, description, og, canonical }
  */
 export const seoMeta = {
   page: (pageName, options = {}) => {
@@ -143,7 +125,6 @@ export const seoMeta = {
     return {
       title: options.customTitle || pageConfig.title,
       description: options.customDescription || pageConfig.description,
-      keywords: options.customKeywords || pageConfig.keywords,
       canonical,
       og: {
         ...pageConfig.og,
@@ -163,23 +144,41 @@ export const seoMeta = {
    * @returns {Object} Metadatos del producto
    */
   product: (producto, productId) => {
-    const { nombre, descripcion, precio, imagenSrc, categoria } = producto;
-    const title = `${nombre} - ${categoria} Personalizado | Gaddyel`;
-    const desc = descripcion
-      ? `${descripcion.substring(0, 145)}... Compra en Gaddyel.`
-      : `${nombre} personalizado con logo bordado. Desde $${precio}. Gaddyel.`;
+    const {
+      nombre = 'Producto Gaddyel',
+      descripcionCompleta,
+      descripcion,
+      precio,
+      imagenSrc,
+      categoria = 'estética y spa',
+      personalizable = false
+    } = producto;
+    const isVincha = /vincha/i.test(`${nombre} ${categoria}`);
+    const productContext = isVincha ? 'para skincare y tratamientos faciales' : 'para estética y spa';
+    const title = `${nombre}${personalizable ? ' personalizada' : ''} ${productContext} | Gaddyel`;
+    const detail = String(descripcionCompleta || descripcion || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    const descriptionParts = [
+      `${nombre} ${productContext}.`,
+      personalizable ? 'Personalizable con bordado de logo.' : '',
+      detail
+    ].filter(Boolean);
+    let desc = descriptionParts.join(' ');
+    if (desc.length > 160) {
+      const shortened = desc.slice(0, 159);
+      const lastSpace = shortened.lastIndexOf(' ');
+      desc = `${shortened.slice(0, lastSpace > 0 ? lastSpace : 159).replace(/[\s,:;.]+$/, '')}…`;
+    }
 
     return {
       title,
       description: desc,
-      keywords: `${nombre}, ${categoria} personalizado, blanquería estética, gaddyel`,
-      canonical: `${DOMAIN}/catalogo/${productId}`,
+      canonical: `${DOMAIN}${productPath(nombre, productId)}`,
       og: {
         type: 'product',
-        title: `${nombre} - Gaddyel`,
+        title,
         description: desc,
         image: imagenSrc,
-        url: `${DOMAIN}/catalogo/${productId}`,
+        url: `${DOMAIN}${productPath(nombre, productId)}`,
         site_name: BRAND,
         locale: 'es_AR',
         price: precio,
@@ -188,35 +187,26 @@ export const seoMeta = {
     };
   },
 
-  /**
-   * Extraer palabras clave por categoría
-   * Útil para agregar dinámicamente en encabezados
-   */
-  getKeywords: (type = 'core') => {
-    return KEYWORDS[type] || KEYWORDS.core;
-  }
 };
 
 /**
  * CONSTANTES GLOBALES para Schema.org
  */
-// IMPORTANTE: Debe coincidir con SchemaMarkup.jsx — usar el subtipo más específico.
-// Google exige 'HomeGoodsStore' (LocalBusiness → Store → HomeGoodsStore) para comercios de textiles del hogar.
+// Datos de organización sin dirección local, pendiente de confirmar una ubicación física pública.
 export const ORGANIZATION = {
   '@context': 'https://schema.org',
-  '@type': 'HomeGoodsStore',
+  '@type': 'Organization',
   name: 'Gaddyel',
   alternateName: 'Gaddyel Blanquería Personalizada',
-  description: 'Blanquería personalizada premium para centros de estética, spas y gabinetes',
+  description: 'Blanquería profesional personalizada para centros de estética, spas y gabinetes en Argentina',
   url: DOMAIN,
   telephone: PHONE,
   email: EMAIL,
-  address: {
-    '@type': 'PostalAddress',
-    streetAddress: 'Argentina', // Actualizar con dirección real
-    addressCountry: 'AR'
-  },
   sameAs: SCHEMA_CONTACT.sameAs,
+  areaServed: {
+    '@type': 'Country',
+    name: 'Argentina'
+  },
   knowsAbout: [
     'Textiles de estética',
     'Bordado personalizado',

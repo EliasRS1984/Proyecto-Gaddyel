@@ -157,36 +157,29 @@ const Inicio = () => {
     const faqsToShow = useMemo(() => {
         return showAllFaqs ? faqs : faqs.slice(0, initialFaqCount);
     }, [showAllFaqs, faqs]);
+    const homeSeo = seoMeta.page('inicio', { path: '/' });
 
     return (
         <>
             {/* SEO 2026: Metadatos optimizados para máxima indexación y CTR */}
             <Helmet>
-                {/* ✅ SEO: Metadatos optimizados para nicho B2B blanquería personalizada */}
-                <title>Vinchas y Batas Personalizadas para Estética y Spa | Gaddyel Blanquería</title>
-                <meta
-                    name="description"
-                    content="Potenciá la imagen de tu centro de estética con blanquería personalizada de alta calidad. Vinchas, batas y toallas con tu logo bordado. Pedidos desde 12 unidades. Envíos a todo el país."
-                />
-                <meta
-                    name="keywords"
-                    content="vinchas personalizadas, batas con logo, toallas bordadas, blanquería estética, insumos textiles spa, personalización bordado, gaddyel"
-                />
+                <title>{homeSeo.title}</title>
+                <meta name="description" content={homeSeo.description} />
                 <meta name="author" content="Gaddyel" />
                 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-                <link rel="canonical" href="https://gaddyel.vercel.app/" />
+                <link rel="canonical" href={homeSeo.canonical} />
 
                 {/* ✅ Open Graph para redes sociales */}
                 <meta property="og:type" content="website" />
-                <meta property="og:url" content="https://gaddyel.vercel.app/" />
-                <meta property="og:title" content="Vinchas y Batas Personalizadas para Estética y Spa | Gaddyel" />
+                <meta property="og:url" content={homeSeo.og.url} />
+                <meta property="og:title" content={homeSeo.og.title} />
                 <meta
                     property="og:description"
-                    content="Blanquería de lujo personalizada con bordado industrial. Vinchas, batas y toallas para spa, estética y gabinetes. Desde 12 unidades. Envíos a Argentina."
+                    content={homeSeo.og.description}
                 />
                 <meta property="og:site_name" content="Gaddyel" />
                 <meta property="og:locale" content="es_AR" />
-                <meta property="og:image" content="https://gaddyel.vercel.app/og-home.jpg" />
+                <meta property="og:image" content={homeSeo.og.image} />
 
                 {/* Schema.org - FAQPage para preguntas frecuentes */}
                 <script type="application/ld+json">
@@ -215,7 +208,7 @@ const Inicio = () => {
                 <div className="w-full max-w-7xl mx-auto pt-0 pb-8">
 
                     {/* Hero Section - Contenido principal */}
-                    <main>
+                    <div>
                         <section
                             className="
                                 flex items-center justify-center flex-col text-center 
@@ -280,15 +273,21 @@ const Inicio = () => {
                             {/* Línea pequeña = categoría del negocio / Línea grande = promesa de marca */}
                             <h1 className="mb-12 max-w-3xl mx-auto">
                                 <span className="block text-[12px] md:text-[13px] font-semibold tracking-[0.22em] uppercase text-slate-500 dark:text-slate-400 mb-3">
-                                    Para centros de estética y spa
+                                    Vinchas para skincare · Batas y toallas bordadas
                                 </span>
                                 <span className="block italic text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-800 dark:text-slate-100 leading-tight">
-                                    Tu marca presente en{' '}
+                                    Blanquería personalizada para{' '}
                                     <span className="text-indigo-700 dark:text-indigo-400">
-                                        cada detalle de tu servicio.
+                                        centros de estética y spa.
                                     </span>
                                 </span>
                             </h1>
+
+                            <p className="max-w-3xl mx-auto -mt-6 mb-10 text-[15px] md:text-[17px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                Vinchas skincare, Batas y Toallas bordadas con el logo de tu Gabinete.
+                                {' '}
+                             
+                            </p>
 
                             {/* ===== DOS COLUMNAS SIMÉTRICAS ===== */}
                             {/* Ambas columnas usan items-stretch para forzar igual altura */}
@@ -313,9 +312,9 @@ const Inicio = () => {
                                             <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-indigo-600 dark:text-indigo-400 mb-4">
                                                 ¿Por qué Gaddyel?
                                             </p>
-                                            <h3 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-4">
+                                            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-4">
                                                 Fabricamos blanquería profesional personalizada para centros de estética y spa.
-                                            </h3>
+                                            </h2>
                                             <p className="text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed mb-4">
                                                 En Gaddyel diseñamos y confeccionamos blanquería profesional personalizada para centros de estética, spa, consultorios y profesionales del bienestar.
                                             </p>
@@ -386,7 +385,7 @@ No solo vendemos blanquería. Ayudamos a que cada detalle de tu espacio transmit
                                 Explorar Catálogo
                             </CTAButton>
                         </section>
-                    </main>
+                    </div>
 
                     {/* Carrusel */}
                     <section

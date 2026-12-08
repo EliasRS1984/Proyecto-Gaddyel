@@ -64,6 +64,7 @@ const App = () => {
                                             <Route path="/contacto" element={<Contacto />} />
                                             <Route path="/catalogo/:id" element={<DetalleProducto />} />
                                             <Route path="/proceso" element={<NuestroProceso />} />
+                                           
                                             
                                             {/* Ruta protegida - requiere autenticación */}
                                             <Route element={<ProtectedRoute />}>

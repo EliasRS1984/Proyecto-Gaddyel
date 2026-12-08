@@ -7,19 +7,15 @@ const SobreGaddyel = () => {
   return (
     <>
       <Helmet>
-        <title>Quiénes Somos | Gaddyel - Blanquería Premium para Profesionales de la Estética</title>
+        <title>Sobre Gaddyel | Blanquería personalizada para estética y spa</title>
         <meta 
           name="description" 
-          content="Gaddyel es tu aliado en elevar la identidad de marca de tu centro estético. Más de X años ofreciendo blanquería personalizada de calidad con atención a detalle." 
-        />
-        <meta
-          name="keywords"
-          content="quiénes somos, blanquería premium, marca estética, personalización textiles, gaddyel"
+          content="Conocé Gaddyel: blanquería profesional personalizada para centros de estética, spas y gabinetes. Vinchas faciales, batas y toallas con bordado de logo." 
         />
         <meta name="robots" content="index, follow" />
         <link rel="canonical" href="https://gaddyel.vercel.app/nosotros" />
-        <meta property="og:title" content="Quiénes Somos - Gaddyel Blanquería Personalizada" />
-        <meta property="og:description" content="La historia detrás de Gaddyel: pasión por la calidad y el detalle." />
+        <meta property="og:title" content="Sobre Gaddyel | Blanquería personalizada para estética y spa" />
+        <meta property="og:description" content="Blanquería profesional personalizada para centros de estética, spas y gabinetes. Vinchas faciales, batas y toallas con bordado de logo." />
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://gaddyel.vercel.app/nosotros" />
       </Helmet>
