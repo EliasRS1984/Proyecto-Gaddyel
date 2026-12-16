@@ -31,6 +31,7 @@ import CartIcon from './Componentes/CartIcon';
 import Navbar from './Componentes/UI/Navbar/Navbar';
 import ProtectedRoute from './Componentes/ProtectedRoute';
 import LoadingScreen from './Componentes/LoadingScreen';
+import ServerWakeupScreen from './Componentes/ServerWakeupScreen';
 import SchemaMarkup from './Componentes/SchemaMarkup';
 import WhatsAppButton from './Componentes/UI/WhatsAppButton/WhatsAppButton';
 import { CartProvider } from './Context/CartContext';
@@ -38,9 +39,13 @@ import { AuthProvider } from './Context/AuthContext';
 import { OrderProvider } from './Context/OrderContext';
 
 const App = () => {
-    // Despierta al servidor en el fondo ni bien carga la app.
-    // Reduce la espera del cold start de Render antes de que el usuario navegue al catálogo.
-    useServerWarmup();
+    const initialPath = typeof window !== 'undefined'
+        ? window.location.pathname.replace(/\/+$/, '') || '/'
+        : '/';
+    const waitForCriticalContent = initialPath === '/'
+        || initialPath === '/catalogo'
+        || initialPath.startsWith('/catalogo/');
+    const serverWarmup = useServerWarmup({ waitForCriticalContent });
 
     return (
         <HelmetProvider>
@@ -58,11 +63,35 @@ const App = () => {
                                     {/* ✅ Suspense boundary para rutas lazy-loaded */}
                                     <Suspense fallback={<LoadingScreen />}>
                                         <Routes>
-                                            <Route path="/" element={<Inicio />} />
-                                            <Route path="/catalogo" element={<Catalogo />} />
+                                            <Route
+                                                path="/"
+                                                element={(
+                                                    <Inicio
+                                                        onCriticalContentStatusChange={serverWarmup.reportCriticalContentStatus}
+                                                        startupRetryToken={serverWarmup.retryToken}
+                                                    />
+                                                )}
+                                            />
+                                            <Route
+                                                path="/catalogo"
+                                                element={(
+                                                    <Catalogo
+                                                        onCriticalContentStatusChange={serverWarmup.reportCriticalContentStatus}
+                                                        startupRetryToken={serverWarmup.retryToken}
+                                                    />
+                                                )}
+                                            />
                                             <Route path="/nosotros" element={<SobreGaddyel />} />
                                             <Route path="/contacto" element={<Contacto />} />
-                                            <Route path="/catalogo/:id" element={<DetalleProducto />} />
+                                            <Route
+                                                path="/catalogo/:id"
+                                                element={(
+                                                    <DetalleProducto
+                                                        onCriticalContentStatusChange={serverWarmup.reportCriticalContentStatus}
+                                                        startupRetryToken={serverWarmup.retryToken}
+                                                    />
+                                                )}
+                                            />
                                             <Route path="/proceso" element={<NuestroProceso />} />
                                            
                                             
@@ -91,6 +120,14 @@ const App = () => {
                                 <Analytics />
                                 <SpeedInsights />
                             </div>
+                            {serverWarmup.isScreenVisible && (
+                                <ServerWakeupScreen
+                                    status={serverWarmup.status}
+                                    progress={serverWarmup.progress}
+                                    connectionDelayed={serverWarmup.connectionDelayed}
+                                    onRetry={serverWarmup.retry}
+                                />
+                            )}
                         </Router>
                     </OrderProvider>
                 </CartProvider>

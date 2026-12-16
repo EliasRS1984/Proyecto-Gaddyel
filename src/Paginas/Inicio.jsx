@@ -88,7 +88,7 @@ CTAButton.displayName = 'CTAButton';
  * - Imágenes carrusel: Validar existencia
  * - Error handling: Try/catch con retry button
  */
-const Inicio = () => {
+const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
     const [productosDestacados, setProductosDestacados] = useState([]);
     const [carouselImages, setCarouselImages] = useState([]);
     const [cargando, setCargando] = useState(true);
@@ -96,7 +96,7 @@ const Inicio = () => {
     // Contador que sube cada vez que el usuario hace click en "Reintentar".
     // Cuando cambia, el useEffect vuelve a buscar los datos sin recargar la página.
     const [retryCount, setRetryCount] = useState(0);
-    const { mensaje: mensajeCarga, submensaje, isLong } = useLoadingMessage(cargando);
+    const { mensaje: mensajeCarga, submensaje } = useLoadingMessage(cargando);
 
     // ✅ FLUJO: Obtener datos iniciales al montar componente
     // ¿Por qué useEffect? Datos necesarios antes de renderizar contenido
@@ -106,6 +106,7 @@ const Inicio = () => {
             try {
                 setCargando(true);
                 setError(null);
+                onCriticalContentStatusChange?.('loading');
 
                 // ✅ PERFORMANCE: Promise.all para peticiones paralelas
                 // Ahorra ~50% del tiempo vs peticiones secuenciales.
@@ -115,14 +116,16 @@ const Inicio = () => {
                 // cuántos productos haya en la base de datos.
                 const [destacados, imagenes] = await Promise.all([
                     obtenerProductosDestacados(),
-                    carouselService.getCarouselImages()
+                    carouselService.getCarouselImages({ throwOnError: true })
                 ]);
 
                 setProductosDestacados(destacados.slice(0, 3));
                 // ✅ VALIDACIÓN: Asegurar que imagenes sea array
                 setCarouselImages(Array.isArray(imagenes) ? imagenes : []);
+                onCriticalContentStatusChange?.('ready');
             } catch (err) {
                 logger.error("Error al obtener datos:", err.message);
+                onCriticalContentStatusChange?.('error');
                 // ✅ ERROR HANDLING: Mensaje específico según tipo de error
                 const mensajeError = err.message.includes('timeout')
                     ? 'La conexión tardó demasiado. Por favor, intenta de nuevo.'
@@ -136,7 +139,7 @@ const Inicio = () => {
         };
 
         fetchData();
-    }, [retryCount]);
+    }, [retryCount, startupRetryToken, onCriticalContentStatusChange]);
 
     // Cuando el usuario hace click en "Reintentar", incrementa el contador
     // para que el useEffect vuelva a dispararse sin recargar toda la app.

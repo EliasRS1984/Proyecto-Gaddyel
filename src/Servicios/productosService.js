@@ -148,14 +148,26 @@ export const obtenerProductoPorId = async (id) => {
         logger.debug(`📤 GET /productos/${id}`);
         const respuesta = await fetchWithRetry(`/api/productos/${id}`);
         const producto = respuesta.data;
+        if (!producto) {
+            const notFoundError = new Error('Producto no encontrado.');
+            notFoundError.status = 404;
+            throw notFoundError;
+        }
         logger.debug("✅ Producto cargado:", producto.nombre);
         return producto;
     } catch (error) {
+        const normalizedError = new Error(
+            error.code === 'ECONNABORTED'
+                ? 'La solicitud tardó demasiado.'
+                : 'Error al obtener el producto'
+        );
+        normalizedError.status = error.status ?? error.response?.status;
+
         if (error.code === 'ECONNABORTED') {
             logger.error('[productosService] Timeout en solicitud de producto');
-            throw new Error('La solicitud tardó demasiado.');
+            throw normalizedError;
         }
         logger.error('[productosService] Error cargando producto:', error.message);
-        throw new Error('Error al obtener el producto');
+        throw normalizedError;
     }
 };

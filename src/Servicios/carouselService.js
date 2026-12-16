@@ -74,12 +74,21 @@ async function fetchWithRetry(url, maxRetries = 3) {
  * - Máximo 3 reintentos
  */
 const carouselService = {
-    getCarouselImages: async () => {
+    getCarouselImages: async ({ throwOnError = false } = {}) => {
         try {
             const response = await fetchWithRetry('/api/carousel/public');
-            return response.data.data;
+            const images = response.data?.data;
+
+            if (!Array.isArray(images)) {
+                throw new Error('La respuesta del carrusel no tiene un formato válido.');
+            }
+
+            return images;
         } catch (error) {
             logger.error('[carouselService] Error al obtener carrusel:', error.message);
+            if (throwOnError) {
+                throw new Error('No se pudo cargar el carrusel de productos.');
+            }
             return [];
         }
     }

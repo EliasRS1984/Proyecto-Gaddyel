@@ -17,7 +17,7 @@
 // ============================================================
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, NavLink, useNavigate } from 'react-router-dom';
+import { useParams, NavLink } from 'react-router-dom';
 import CarruselVertical from '../Componentes/UI/Carrusel/CarruselVertical';
 import { Helmet } from 'react-helmet-async';
 import { useCart } from '../Context/CartContext';
@@ -28,10 +28,9 @@ import { getProductIdFromRoute, seoMeta } from '../utils/seoMeta';
 
 // ======== COMPONENTE PRINCIPAL ========
 
-const DetalleProducto = () => {
+const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
     const { id: routeId } = useParams();
     const id = getProductIdFromRoute(routeId);
-    const navigate = useNavigate();
     const { addToCart } = useCart();
 
     const [productoData, setProductoData] = useState(null);
@@ -50,11 +49,14 @@ const DetalleProducto = () => {
         const cargarProducto = async () => {
             try {
                 setLoading(true);
+                onCriticalContentStatusChange?.('loading');
                 const data = await obtenerProductoPorId(id);
                 setProductoData(data);
+                onCriticalContentStatusChange?.('ready');
             } catch (error) {
                 logger.error('Error al obtener producto:', error);
                 setProductoData(null);
+                onCriticalContentStatusChange?.(error.status === 404 ? 'ready' : 'error');
             } finally {
                 setLoading(false);
             }
@@ -67,7 +69,7 @@ const DetalleProducto = () => {
         return () => {
             if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
         };
-    }, [id]);
+    }, [id, startupRetryToken, onCriticalContentStatusChange]);
 
     // ======== AGREGAR AL CARRITO ========
 

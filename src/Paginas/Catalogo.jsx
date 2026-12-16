@@ -82,7 +82,7 @@ const getInitialSearchTerm = () => {
     return new URLSearchParams(window.location.search).get('search')?.trim() || '';
 };
 
-const Catalogo = () => {
+const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
     const [searchTerm, setSearchTerm] = useState(getInitialSearchTerm);
     // debouncedSearch es el valor que realmente se envía al servidor.
     // Se actualiza 400ms después de que el usuario deja de escribir.
@@ -91,7 +91,7 @@ const Catalogo = () => {
     const [currentPage, setCurrentPage] = useState(1);
     const [allProducts, setAllProducts] = useState([]);
     const [loading, setLoading] = useState(false);
-    const { mensaje: mensajeCarga, submensaje, isLong } = useLoadingMessage(loading);
+    const { mensaje: mensajeCarga, submensaje } = useLoadingMessage(loading);
     const [error, setError] = useState(null);
     const [totalPages, setTotalPages] = useState(1);
     const [totalProducts, setTotalProducts] = useState(0);
@@ -113,6 +113,7 @@ const Catalogo = () => {
             try {
                 setLoading(true);
                 setError(null);
+                onCriticalContentStatusChange?.('loading');
                 
                 // Usamos obtenerProductos (con reintentos automáticos) en lugar de
                 // llamar al servidor directamente, para manejar el arranque lento de Render.
@@ -133,6 +134,7 @@ const Catalogo = () => {
                 
                 setTotalPages(pages);
                 setTotalProducts(total);
+                onCriticalContentStatusChange?.('ready');
                 
                 logger.debug(`Página ${currentPage}/${pages} cargada (${productos?.length || 0} de ${total} productos)${debouncedSearch ? ` [búsqueda: "${debouncedSearch}"]` : ''}`);
                 
@@ -141,13 +143,14 @@ const Catalogo = () => {
                 logger.error('Error loading products:', errorMsg);
                 setError(errorMsg);
                 setAllProducts([]);
+                onCriticalContentStatusChange?.('error');
             } finally {
                 setLoading(false);
             }
         };
 
         fetchProducts();
-    }, [currentPage, debouncedSearch]);
+    }, [currentPage, debouncedSearch, startupRetryToken, onCriticalContentStatusChange]);
 
     // La lista filtrada es directamente lo que devuelve el servidor.
     // Ya no hay filtrado local porque la búsqueda es server-side.

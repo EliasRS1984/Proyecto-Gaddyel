@@ -1,49 +1,150 @@
-// ============================================================
-// ¿QUÉ ES ESTO?
-//   Herramienta invisible que "despierta" al servidor apenas el usuario
-//   abre la página, antes de que interactúe con ningún botón.
-//
-// ¿CÓMO FUNCIONA?
-//   1. El usuario abre el sitio.
-//   2. En ese mismo instante, este código manda un pequeño "ping" al servidor.
-//   3. El servidor de Render sale de su estado dormido (cold start).
-//   4. Para cuando el usuario llega al catálogo o hace login, el servidor
-//      ya está listo y responde rápido.
-//
-// ¿DÓNDE BUSCAR SI HAY PROBLEMAS?
-//   - ¿El servidor sigue tardo? Revisa que VITE_API_BASE apunte al backend correcto.
-//   - ¿Errores en consola? El ping es silencioso — no debería generar errores visibles.
-//   - El endpoint que se llama es GET /api/health en el backend (src/index.js).
-// ============================================================
-
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axiosInstance from '../Servicios/axiosInstance';
 
-// ======== PING AL SERVIDOR ========
-// Esta función se ejecuta UNA SOLA VEZ cuando la aplicación abre por primera vez.
-// Su único trabajo es tocar el servidor para que salga del sueño.
-// No muestra nada en pantalla — trabaja completamente en el fondo.
-const useServerWarmup = () => {
-    useEffect(() => {
-        // Esperamos a que el navegador esté "sin trabajo" antes de enviar el ping.
-        // Esto evita que el ping compita con la carga inicial de la página,
-        // mejorando la capacidad de respuesta en móvil.
-        const sendPing = () => {
-            axiosInstance
-                .get('/api/health', { timeout: 40000 })
-                .catch(() => {
-                    // Silencio intencional: si el ping falla, la app funciona igual.
+const HEALTH_CHECK_TIMEOUT_MS = 75000;
+const SCREEN_DELAY_MS = 700;
+const READY_SCREEN_DELAY_MS = 350;
+const PROGRESS_INTERVAL_MS = 550;
+const AUTO_RETRY_DELAY_MS = 5000;
+
+/**
+ * Waits for the backend and, on product routes, for the data needed by the
+ * first view. The loading screen only closes when both are ready.
+ */
+const useServerWarmup = ({ waitForCriticalContent = false } = {}) => {
+    const [healthReady, setHealthReady] = useState(false);
+    const [criticalContentStatus, setCriticalContentStatus] = useState(waitForCriticalContent ? 'loading' : 'ready');
+    const [healthDelayed, setHealthDelayed] = useState(false);
+    const [progress, setProgress] = useState(5);
+    const [isScreenVisible, setIsScreenVisible] = useState(false);
+    const [retryToken, setRetryToken] = useState(0);
+
+    const attemptRef = useRef(0);
+    const controllerRef = useRef(null);
+    const timersRef = useRef({ show: null, progress: null, hide: null, retry: null });
+    const screenWasShownRef = useRef(false);
+    const startupReadyRef = useRef(false);
+
+    const isReady = healthReady && criticalContentStatus === 'ready';
+    const status = isReady ? 'ready' : 'checking';
+    const connectionDelayed = healthDelayed || criticalContentStatus === 'error';
+
+    const clearTimers = useCallback(() => {
+        window.clearTimeout(timersRef.current.show);
+        window.clearTimeout(timersRef.current.hide);
+        window.clearTimeout(timersRef.current.retry);
+        window.clearInterval(timersRef.current.progress);
+        timersRef.current = { show: null, progress: null, hide: null, retry: null };
+    }, []);
+
+    const reportCriticalContentStatus = useCallback((nextStatus) => {
+        if (!waitForCriticalContent || startupReadyRef.current) return;
+        if (!['loading', 'ready', 'error'].includes(nextStatus)) return;
+
+        setCriticalContentStatus(nextStatus);
+    }, [waitForCriticalContent]);
+
+    const checkServer = useCallback(({ manual = false } = {}) => {
+        clearTimers();
+        controllerRef.current?.abort();
+
+        const attempt = attemptRef.current + 1;
+        attemptRef.current = attempt;
+        screenWasShownRef.current = manual;
+
+        setHealthReady(false);
+        setHealthDelayed(false);
+        setProgress(manual ? 8 : 5);
+        setIsScreenVisible(manual);
+
+        if (manual && waitForCriticalContent) {
+            setCriticalContentStatus('loading');
+        }
+
+        if (!manual) {
+            timersRef.current.show = window.setTimeout(() => {
+                if (attemptRef.current !== attempt) return;
+                screenWasShownRef.current = true;
+                setIsScreenVisible(true);
+            }, SCREEN_DELAY_MS);
+        }
+
+        timersRef.current.progress = window.setInterval(() => {
+            if (attemptRef.current !== attempt) return;
+            setProgress((current) => Math.min(92, current + 2));
+        }, PROGRESS_INTERVAL_MS);
+
+        const requestHealth = async () => {
+            if (attemptRef.current !== attempt) return;
+
+            const controller = new AbortController();
+            controllerRef.current = controller;
+
+            try {
+                await axiosInstance.get('/api/health', {
+                    timeout: HEALTH_CHECK_TIMEOUT_MS,
+                    signal: controller.signal
                 });
+
+                if (attemptRef.current !== attempt) return;
+                setHealthReady(true);
+                setHealthDelayed(false);
+            } catch {
+                if (attemptRef.current !== attempt || controller.signal.aborted) return;
+
+                setHealthReady(false);
+                setHealthDelayed(true);
+
+                screenWasShownRef.current = true;
+                setIsScreenVisible(true);
+
+                timersRef.current.retry = window.setTimeout(requestHealth, AUTO_RETRY_DELAY_MS);
+            }
         };
 
-        if (typeof window.requestIdleCallback === 'function') {
-            // Navegadores modernos: espera a que no haya trabajo urgente (máx. 5s)
-            window.requestIdleCallback(sendPing, { timeout: 5000 });
+        requestHealth();
+    }, [clearTimers, waitForCriticalContent]);
+
+    useEffect(() => {
+        checkServer();
+
+        return () => {
+            attemptRef.current += 1;
+            controllerRef.current?.abort();
+            clearTimers();
+        };
+    }, [checkServer, clearTimers]);
+
+    useEffect(() => {
+        startupReadyRef.current = isReady;
+        if (!isReady) return;
+
+        clearTimers();
+        setProgress(100);
+
+        if (screenWasShownRef.current) {
+            timersRef.current.hide = window.setTimeout(() => {
+                setIsScreenVisible(false);
+            }, READY_SCREEN_DELAY_MS);
         } else {
-            // Safari / navegadores sin soporte: 2s de delay como fallback
-            setTimeout(sendPing, 2000);
+            setIsScreenVisible(false);
         }
-    }, []); // El [] hace que esto solo corra al abrir la página, no en cada pantalla
+    }, [clearTimers, isReady]);
+
+    const retry = useCallback(() => {
+        if (waitForCriticalContent) setRetryToken((current) => current + 1);
+        checkServer({ manual: true });
+    }, [checkServer, waitForCriticalContent]);
+
+    return {
+        status,
+        progress,
+        connectionDelayed,
+        isScreenVisible,
+        retryToken,
+        reportCriticalContentStatus,
+        retry
+    };
 };
 
 export default useServerWarmup;
