@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Helmet } from 'react-helmet-async';
 import TarjetaProducto from '../Componentes/TarjetaProducto/TarjetaProducto.jsx';
 import { logger } from '../utils/logger';
 import { obtenerProductos } from '../Servicios/productosService';
+import { cargarDatos, STARTUP_REQUEST_OPTIONS } from '../Servicios/solicitudConReintento';
 import useLoadingMessage from '../hooks/useLoadingMessage';
 import { productPath, seoMeta, SITE_URL } from '../utils/seoMeta';
 
@@ -82,7 +83,7 @@ const getInitialSearchTerm = () => {
     return new URLSearchParams(window.location.search).get('search')?.trim() || '';
 };
 
-const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
+const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarting = false }) => {
     const [searchTerm, setSearchTerm] = useState(getInitialSearchTerm);
     // debouncedSearch es el valor que realmente se envía al servidor.
     // Se actualiza 400ms después de que el usuario deja de escribir.
@@ -93,6 +94,8 @@ const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
     const [loading, setLoading] = useState(false);
     const { mensaje: mensajeCarga, submensaje } = useLoadingMessage(loading);
     const [error, setError] = useState(null);
+    const isStartingRef = useRef(isStarting);
+    isStartingRef.current = isStarting;
     const [totalPages, setTotalPages] = useState(1);
     const [totalProducts, setTotalProducts] = useState(0);
 
@@ -109,47 +112,41 @@ const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
 
     // ✅ FLUJO: Fetch productos cuando cambia página o término de búsqueda
     useEffect(() => {
-        const fetchProducts = async () => {
-            try {
+        const controller = new AbortController();
+        const reintentar = isStartingRef.current;
+        const options = reintentar ? STARTUP_REQUEST_OPTIONS : {};
+        const params = {
+            page: currentPage,
+            limit: ITEMS_PER_PAGE,
+            ...(debouncedSearch ? { search: debouncedSearch } : { sortBy: 'createdAt', sortDir: -1 })
+        };
+
+        void cargarDatos({
+            signal: controller.signal,
+            reintentar,
+            cargar: (signal) => obtenerProductos(params, { ...options, signal }),
+            onAttempt: () => {
                 setLoading(true);
                 setError(null);
-                onCriticalContentStatusChange?.('loading');
-                
-                // Usamos obtenerProductos (con reintentos automáticos) en lugar de
-                // llamar al servidor directamente, para manejar el arranque lento de Render.
-                const params = {
-                    page: currentPage,
-                    limit: ITEMS_PER_PAGE,
-                    sortBy: debouncedSearch ? undefined : 'createdAt',
-                    sortDir: debouncedSearch ? undefined : -1,
-                };
-                // Solo incluir el parámetro search si hay texto — el backend usa $text
-                if (debouncedSearch) params.search = debouncedSearch;
-
-                const { productos, pagination } = await obtenerProductos(params);
-                setAllProducts(productos || []);
-                
-                const pages = pagination?.pages || 1;
-                const total = pagination?.total || 0;
-                
-                setTotalPages(pages);
-                setTotalProducts(total);
+            },
+            onData: ({ productos, pagination }) => {
+                setAllProducts(productos);
+                setTotalPages(pagination?.pages || 1);
+                setTotalProducts(pagination?.total ?? productos.length);
+                setLoading(false);
                 onCriticalContentStatusChange?.('ready');
-                
-                logger.debug(`Página ${currentPage}/${pages} cargada (${productos?.length || 0} de ${total} productos)${debouncedSearch ? ` [búsqueda: "${debouncedSearch}"]` : ''}`);
-                
-            } catch (err) {
+            },
+            onError: (err) => {
                 const errorMsg = err.message || 'No se pudieron cargar los productos';
                 logger.error('Error loading products:', errorMsg);
                 setError(errorMsg);
                 setAllProducts([]);
-                onCriticalContentStatusChange?.('error');
-            } finally {
                 setLoading(false);
+                onCriticalContentStatusChange?.('error');
             }
-        };
+        });
 
-        fetchProducts();
+        return () => controller.abort();
     }, [currentPage, debouncedSearch, startupRetryToken, onCriticalContentStatusChange]);
 
     // La lista filtrada es directamente lo que devuelve el servidor.

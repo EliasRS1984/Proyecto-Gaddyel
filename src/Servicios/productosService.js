@@ -15,10 +15,10 @@
 // - ¿Productos no cargan? → Revisar obtenerProductos() y la URL de API.
 // - ¿Un producto no se encuentra? → Revisar obtenerProductoPorId().
 // - ¿Timeout recurrente? → El servidor puede estar en cold start.
-//   El manejo de reintentos está en fetchWithRetry().
+//   El manejo de reintentos está en solicitudConReintento.js.
 // ============================================================
 
-import axiosInstance from './axiosInstance';
+import { getConReintento } from './solicitudConReintento';
 import { logger } from '../utils/logger';
 
 /**
@@ -32,60 +32,16 @@ import { logger } from '../utils/logger';
  * 
  * Esto da tiempo a Render (~20-30s) para despertar del Cold Start
  */
-// Reintentos con backoff exponencial para manejar el arranque lento del servidor.
-// Intento 1: 35s (cubre cold start de Render que tarda hasta 50s)
-// Intento 2+: 20s (el servidor ya debería estar despierto)
-async function fetchWithRetry(path, maxRetries = 3) {
-    let lastError;
-
-    for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
-        // El primer intento espera más tiempo porque el servidor puede estar dormido.
-        // Los reintentos son más cortos: si el servidor tardó, ya estará despierto.
-        const timeout = attempt === 1 ? 35000 : 20000;
-
-        try {
-            const response = await axiosInstance.get(path, { timeout });
-            return response;
-
-        } catch (error) {
-            lastError = error;
-            const status = error.response?.status;
-
-            const shouldRetry = attempt <= maxRetries && (
-                status === 503 ||
-                status === 502 ||
-                error.code === 'ECONNABORTED' ||
-                error.message?.toLowerCase().includes('timeout') ||
-                error.message?.toLowerCase().includes('network error')
-            );
-
-            if (shouldRetry) {
-                const delay = Math.min(1000 * Math.pow(2, attempt - 1), 8000);
-                logger.warn(
-                    `[productosService] Reintentando en ${delay}ms ` +
-                    `(intento ${attempt}/${maxRetries + 1}): ${error.message}`
-                );
-                await new Promise(resolve => setTimeout(resolve, delay));
-                continue;
-            }
-
-            throw lastError;
-        }
-    }
-
-    throw lastError;
-}
-
 /**
  * ✅ MEJORADO: Obtiene todos los productos con paginación servidor
  * Backend ahora retorna: { data: [], pagination: { total, page, limit, pages } }
  * 
  * MANEJO DE COLD START:
  * - Reintentos automáticos cada 1s, 2s, 4s
- * - Timeout de 8s por intento
+ * - El tiempo de espera depende de la solicitud.
  * - Máximo 3 reintentos antes de fallar
  */
-export const obtenerProductos = async (params = {}) => {
+export const obtenerProductos = async (params = {}, options = {}) => {
     try {
         logger.debug("📤 GET /productos", params);
         
@@ -98,21 +54,23 @@ export const obtenerProductos = async (params = {}) => {
             ...params
         });
         
-        const respuesta = await fetchWithRetry(`/api/productos?${queryParams.toString()}`);
+        const respuesta = await getConReintento(`/api/productos?${queryParams.toString()}`, options);
         const resultado = respuesta.data;
         
         // ✅ Backend retorna { data, pagination }
-        const productos = resultado.data || resultado; // Backwards compatibility
+        const productos = resultado?.data ?? resultado;
+        if (!Array.isArray(productos)) throw new Error('Formato de productos inválido.');
         
         logger.debug("✅ Productos cargados:", productos.length, "items");
-        logger.debug("📊 Paginación:", resultado.pagination);
+        logger.debug("📊 Paginación:", resultado?.pagination);
         
         // Retornar estructura compatible con frontend
         return {
             productos,
-            pagination: resultado.pagination || null
+            pagination: resultado?.pagination || null
         };
     } catch (error) {
+        if (options.signal?.aborted) throw error;
         if (error.code === 'ECONNABORTED') {
             logger.error('[productosService] Timeout en solicitud de productos');
             throw new Error('La solicitud tardó demasiado. Por favor, intenta de nuevo.');
@@ -125,14 +83,16 @@ export const obtenerProductos = async (params = {}) => {
 // Obtiene los productos marcados como 'destacados' directamente desde el endpoint
 // específico del backend, sin pasar por la paginación general.
 // Esto evita que un producto destacado quede fuera si hay más de 12 productos en total.
-export const obtenerProductosDestacados = async () => {
+export const obtenerProductosDestacados = async (options = {}) => {
     try {
         logger.debug('📤 GET /productos/destacados');
-        const respuesta = await fetchWithRetry('/api/productos/destacados');
-        const productos = Array.isArray(respuesta.data) ? respuesta.data : [];
+        const respuesta = await getConReintento('/api/productos/destacados', options);
+        const productos = respuesta.data;
+        if (!Array.isArray(productos)) throw new Error('Formato de destacados inválido.');
         logger.debug('✅ Destacados cargados:', productos.length);
         return productos;
     } catch (error) {
+        if (options.signal?.aborted) throw error;
         if (error.code === 'ECONNABORTED') {
             logger.error('[productosService] Timeout en solicitud de destacados');
             throw new Error('La solicitud tardó demasiado. Por favor, intenta de nuevo.');
@@ -143,10 +103,10 @@ export const obtenerProductosDestacados = async () => {
 };
 
 // Obtiene un producto por ID con reintentos automáticos.
-export const obtenerProductoPorId = async (id) => {
+export const obtenerProductoPorId = async (id, options = {}) => {
     try {
         logger.debug(`📤 GET /productos/${id}`);
-        const respuesta = await fetchWithRetry(`/api/productos/${id}`);
+        const respuesta = await getConReintento(`/api/productos/${id}`, options);
         const producto = respuesta.data;
         if (!producto) {
             const notFoundError = new Error('Producto no encontrado.');
@@ -156,6 +116,7 @@ export const obtenerProductoPorId = async (id) => {
         logger.debug("✅ Producto cargado:", producto.nombre);
         return producto;
     } catch (error) {
+        if (options.signal?.aborted) throw error;
         const normalizedError = new Error(
             error.code === 'ECONNABORTED'
                 ? 'La solicitud tardó demasiado.'

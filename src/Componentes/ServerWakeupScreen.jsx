@@ -113,7 +113,7 @@ const ServerWakeupScreen = ({ status, progress, connectionDelayed, onRetry }) =>
 
     useEffect(() => {
         if (isPaused || prefersReducedMotion || !isDocumentVisible) return undefined;
-        const interval = window.setInterval(goNext, 2000);
+        const interval = window.setInterval(goNext, 3000);
         return () => window.clearInterval(interval);
     }, [goNext, isDocumentVisible, isPaused, prefersReducedMotion]);
 
@@ -283,7 +283,7 @@ const ServerWakeupScreen = ({ status, progress, connectionDelayed, onRetry }) =>
                                         {isReady
                                             ? 'Ya podés explorar productos, medidas y opciones de personalización.'
                                             : connectionDelayed
-                                                ? 'Estamos esperando los productos y las imágenes para mostrarte el catálogo completo.'
+                                                ? 'La respuesta está tardando. Seguimos esperando datos para abrir la página.'
                                                 : 'Enseguida vas a poder ver productos, medidas y opciones de personalización.'}
                                 </p>
                             </div>
@@ -305,7 +305,7 @@ const ServerWakeupScreen = ({ status, progress, connectionDelayed, onRetry }) =>
 
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                             <p className="text-[10px] text-slate-400 sm:text-xs">
-                                {isReady ? 'Ya está todo preparado.' : 'La página se abrirá automáticamente cuando el catálogo esté listo.'}
+                                {isReady ? 'Ya está todo preparado.' : 'La página se abrirá automáticamente al recibir el contenido.'}
                             </p>
                             <div className="flex items-center gap-2">
                                 {connectionDelayed && !isReady && (

@@ -22,13 +22,14 @@ import CarruselVertical from '../Componentes/UI/Carrusel/CarruselVertical';
 import { Helmet } from 'react-helmet-async';
 import { useCart } from '../Context/CartContext';
 import { obtenerProductoPorId } from '../Servicios/productosService';
+import { cargarDatos, STARTUP_REQUEST_OPTIONS } from '../Servicios/solicitudConReintento';
 import { formatPriceWithSymbol } from '../utils/formatPrice';
 import { logger } from '../utils/logger';
 import { getProductIdFromRoute, seoMeta } from '../utils/seoMeta';
 
 // ======== COMPONENTE PRINCIPAL ========
 
-const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
+const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarting = false }) => {
     const { id: routeId } = useParams();
     const id = getProductIdFromRoute(routeId);
     const { addToCart } = useCart();
@@ -37,6 +38,8 @@ const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0 
     const [loading, setLoading] = useState(true);
     const [cantidad, setCantidad] = useState(1);
     const [addedToCart, setAddedToCart] = useState(false);
+    const isStartingRef = useRef(isStarting);
+    isStartingRef.current = isStarting;
 
     // Referencia al timer de confirmación — necesaria para limpiarlo si el componente
     // se desmonta antes de que pasen los 2 segundos (evita actualizar estado en componente muerto)
@@ -45,28 +48,31 @@ const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0 
     // ======== CARGA DE DATOS ========
 
     useEffect(() => {
-        // Cuando cambia el :id en la URL, vuelve a cargar el producto
-        const cargarProducto = async () => {
-            try {
-                setLoading(true);
-                onCriticalContentStatusChange?.('loading');
-                const data = await obtenerProductoPorId(id);
+        const controller = new AbortController();
+        const reintentar = isStartingRef.current;
+        const options = reintentar ? STARTUP_REQUEST_OPTIONS : {};
+
+        void cargarDatos({
+            signal: controller.signal,
+            reintentar,
+            cargar: (signal) => obtenerProductoPorId(id, { ...options, signal }),
+            shouldRetry: (error) => error.status !== 404,
+            onAttempt: () => setLoading(true),
+            onData: (data) => {
                 setProductoData(data);
+                setLoading(false);
                 onCriticalContentStatusChange?.('ready');
-            } catch (error) {
+            },
+            onError: (error) => {
                 logger.error('Error al obtener producto:', error);
                 setProductoData(null);
-                onCriticalContentStatusChange?.(error.status === 404 ? 'ready' : 'error');
-            } finally {
                 setLoading(false);
+                onCriticalContentStatusChange?.(error.status === 404 ? 'ready' : 'error');
             }
-        };
+        });
 
-        cargarProducto();
-
-        // Limpieza: si el usuario navega a otro producto antes de que cargue,
-        // cancela el timer de confirmación del carrito para evitar errores
         return () => {
+            controller.abort();
             if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
         };
     }, [id, startupRetryToken, onCriticalContentStatusChange]);

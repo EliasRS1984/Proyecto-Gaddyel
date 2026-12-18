@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { LogoGaddyel, imagenFondo, getFaqs } from '../Datos/datos.js';
@@ -6,6 +6,7 @@ import { useShippingConfig } from '../hooks/useShippingConfig';
 import { seoMeta } from '../utils/seoMeta';
 import { obtenerProductosDestacados } from '../Servicios/productosService.js';
 import carouselService from '../Servicios/carouselService.js';
+import { cargarDatos, STARTUP_REQUEST_OPTIONS } from '../Servicios/solicitudConReintento';
 import Carrusel from '../Componentes/UI/Carrusel/Carrusel.jsx';
 import ScrollReveal from '../Componentes/Layout/ScrollReveal/ScrollReveal.jsx';
 import ParallaxBackground from '../Componentes/UI/ParallaxBackground/ParallaxBackground.jsx';
@@ -57,7 +58,7 @@ CTAButton.displayName = 'CTAButton';
  * 
  * 1. Usuario entra a raíz del sitio (/)
  * 2. Componente monta → useEffect dispara fetchData()
- * 3. Promise.all obtiene: productos destacados + imágenes carrusel
+ * 3. Productos destacados e imágenes del carrusel se solicitan por separado.
  * 4. Hook actualiza estados: productosDestacados, carouselImages
  * 5. Componente re-renderea con datos
  * 6. Usuario ve: Hero, Carrusel, Productos, FAQs, CTA
@@ -72,7 +73,7 @@ CTAButton.displayName = 'CTAButton';
  * Cada interacción → Estado local se actualiza → Re-render controlado
  * 
  * RENDIMIENTO:
- * - Promise.all: Peticiones paralelas (no secuenciales)
+ * - Las peticiones paralelas actualizan cada sección al recibir sus datos.
  * - React.memo: FaqItem y CTAButton memoizados
  * - ImageOptimizer: Lazy loading + Cloudinary
  * - useMemo: faqsToShow calculado solo cuando cambia showAllFaqs
@@ -88,57 +89,65 @@ CTAButton.displayName = 'CTAButton';
  * - Imágenes carrusel: Validar existencia
  * - Error handling: Try/catch con retry button
  */
-const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0 }) => {
+const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarting = false }) => {
     const [productosDestacados, setProductosDestacados] = useState([]);
     const [carouselImages, setCarouselImages] = useState([]);
+    const [carouselLoading, setCarouselLoading] = useState(true);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState(null);
     // Contador que sube cada vez que el usuario hace click en "Reintentar".
     // Cuando cambia, el useEffect vuelve a buscar los datos sin recargar la página.
     const [retryCount, setRetryCount] = useState(0);
+    const isStartingRef = useRef(isStarting);
+    isStartingRef.current = isStarting;
     const { mensaje: mensajeCarga, submensaje } = useLoadingMessage(cargando);
 
-    // ✅ FLUJO: Obtener datos iniciales al montar componente
-    // ¿Por qué useEffect? Datos necesarios antes de renderizar contenido
-    // ¿Cuándo? Al montar por primera vez y cada vez que el usuario reintenta.
+    // The two sections load independently so either can release the startup screen.
     useEffect(() => {
-        const fetchData = async () => {
-            try {
+        const controller = new AbortController();
+        const reintentar = isStartingRef.current;
+        const options = reintentar ? STARTUP_REQUEST_OPTIONS : {};
+
+        void cargarDatos({
+            signal: controller.signal,
+            reintentar,
+            cargar: (signal) => obtenerProductosDestacados({ ...options, signal }),
+            onAttempt: () => {
                 setCargando(true);
                 setError(null);
-                onCriticalContentStatusChange?.('loading');
-
-                // ✅ PERFORMANCE: Promise.all para peticiones paralelas
-                // Ahorra ~50% del tiempo vs peticiones secuenciales.
-                // Usa el endpoint dedicado /productos/destacados en vez de
-                // traer todos los productos paginados y filtrar en el cliente.
-                // Esto garantiza que aparezcan los 3 destacados sin importar
-                // cuántos productos haya en la base de datos.
-                const [destacados, imagenes] = await Promise.all([
-                    obtenerProductosDestacados(),
-                    carouselService.getCarouselImages({ throwOnError: true })
-                ]);
-
+            },
+            onData: (destacados) => {
                 setProductosDestacados(destacados.slice(0, 3));
-                // ✅ VALIDACIÓN: Asegurar que imagenes sea array
-                setCarouselImages(Array.isArray(imagenes) ? imagenes : []);
+                setCargando(false);
                 onCriticalContentStatusChange?.('ready');
-            } catch (err) {
-                logger.error("Error al obtener datos:", err.message);
+            },
+            onError: (err) => {
+                logger.error('Error al obtener destacados:', err.message);
                 onCriticalContentStatusChange?.('error');
-                // ✅ ERROR HANDLING: Mensaje específico según tipo de error
-                const mensajeError = err.message.includes('timeout')
-                    ? 'La conexión tardó demasiado. Por favor, intenta de nuevo.'
-                    : err.message.includes('Network')
-                        ? 'Sin conexión a internet. Verifica tu red.'
-                        : 'No se pudieron cargar los datos. Intenta de nuevo.';
-                setError(mensajeError);
-            } finally {
+                setError('No se pudieron cargar los productos destacados. Intenta de nuevo.');
                 setCargando(false);
             }
-        };
+        });
 
-        fetchData();
+        void cargarDatos({
+            signal: controller.signal,
+            reintentar,
+            cargar: (signal) => carouselService.getCarouselImages({ ...options, signal, throwOnError: true }),
+            onAttempt: () => setCarouselLoading(true),
+            onData: (imagenes) => {
+                const validas = imagenes.filter((imagen) => typeof imagen?.src === 'string' && imagen.src.trim());
+                if (imagenes.length > 0 && validas.length === 0) throw new Error('Formato de carrusel inválido.');
+                setCarouselImages(validas);
+                setCarouselLoading(false);
+                if (validas.length > 0) onCriticalContentStatusChange?.('ready');
+            },
+            onError: (err) => {
+                logger.error('Error al obtener el carrusel:', err.message);
+                setCarouselLoading(false);
+            }
+        });
+
+        return () => controller.abort();
     }, [retryCount, startupRetryToken, onCriticalContentStatusChange]);
 
     // Cuando el usuario hace click en "Reintentar", incrementa el contador
@@ -413,7 +422,7 @@ No solo vendemos blanquería. Ayudamos a que cada detalle de tu espacio transmit
                                     <Carrusel imagenes={carouselImages} />
                                 ) : (
                                     <p className="text-slate-600 dark:text-slate-400 text-center">
-                                        No hay imágenes para mostrar.
+                                        {carouselLoading ? 'Cargando imágenes…' : 'No hay imágenes para mostrar.'}
                                     </p>
                                 )}
                             </ScrollReveal>

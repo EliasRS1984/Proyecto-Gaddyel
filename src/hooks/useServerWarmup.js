@@ -1,143 +1,93 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import axiosInstance from '../Servicios/axiosInstance';
 
-const HEALTH_CHECK_TIMEOUT_MS = 75000;
 const SCREEN_DELAY_MS = 700;
 const READY_SCREEN_DELAY_MS = 350;
 const PROGRESS_INTERVAL_MS = 550;
-const AUTO_RETRY_DELAY_MS = 5000;
+const LONG_WAIT_MS = 15000;
+
+const needsStartupData = (pathname) => {
+    const path = pathname.replace(/\/+$/, '') || '/';
+    return path === '/' || path === '/catalogo' || /^\/catalogo\/[^/]+$/.test(path);
+};
 
 /**
- * Waits for the backend and, on product routes, for the data needed by the
- * first view. The loading screen only closes when both are ready.
+ * The first usable response from the current page releases the startup screen.
+ * Once released, normal navigation uses the loading states of each page.
  */
-const useServerWarmup = ({ waitForCriticalContent = false } = {}) => {
-    const [healthReady, setHealthReady] = useState(false);
-    const [criticalContentStatus, setCriticalContentStatus] = useState(waitForCriticalContent ? 'loading' : 'ready');
-    const [healthDelayed, setHealthDelayed] = useState(false);
-    const [progress, setProgress] = useState(5);
+const useServerWarmup = (pathname) => {
+    const [isReady, setIsReady] = useState(() => !needsStartupData(pathname));
     const [isScreenVisible, setIsScreenVisible] = useState(false);
+    const [connectionDelayed, setConnectionDelayed] = useState(false);
+    const [progress, setProgress] = useState(5);
     const [retryToken, setRetryToken] = useState(0);
-
-    const attemptRef = useRef(0);
-    const controllerRef = useRef(null);
-    const timersRef = useRef({ show: null, progress: null, hide: null, retry: null });
-    const screenWasShownRef = useRef(false);
-    const startupReadyRef = useRef(false);
-
-    const isReady = healthReady && criticalContentStatus === 'ready';
-    const status = isReady ? 'ready' : 'checking';
-    const connectionDelayed = healthDelayed || criticalContentStatus === 'error';
-
-    const clearTimers = useCallback(() => {
-        window.clearTimeout(timersRef.current.show);
-        window.clearTimeout(timersRef.current.hide);
-        window.clearTimeout(timersRef.current.retry);
-        window.clearInterval(timersRef.current.progress);
-        timersRef.current = { show: null, progress: null, hide: null, retry: null };
-    }, []);
+    const readyRef = useRef(isReady);
+    const screenShownRef = useRef(false);
+    const pathnameRef = useRef(pathname);
+    pathnameRef.current = pathname;
 
     const reportCriticalContentStatus = useCallback((nextStatus) => {
-        if (!waitForCriticalContent || startupReadyRef.current) return;
-        if (!['loading', 'ready', 'error'].includes(nextStatus)) return;
+        if (readyRef.current || pathnameRef.current !== pathname) return;
 
-        setCriticalContentStatus(nextStatus);
-    }, [waitForCriticalContent]);
-
-    const checkServer = useCallback(({ manual = false } = {}) => {
-        clearTimers();
-        controllerRef.current?.abort();
-
-        const attempt = attemptRef.current + 1;
-        attemptRef.current = attempt;
-        screenWasShownRef.current = manual;
-
-        setHealthReady(false);
-        setHealthDelayed(false);
-        setProgress(manual ? 8 : 5);
-        setIsScreenVisible(manual);
-
-        if (manual && waitForCriticalContent) {
-            setCriticalContentStatus('loading');
+        if (nextStatus === 'ready') {
+            readyRef.current = true;
+            setConnectionDelayed(false);
+            setIsReady(true);
+        } else if (nextStatus === 'error') {
+            setConnectionDelayed(true);
         }
+    }, [pathname]);
 
-        if (!manual) {
-            timersRef.current.show = window.setTimeout(() => {
-                if (attemptRef.current !== attempt) return;
-                screenWasShownRef.current = true;
-                setIsScreenVisible(true);
-            }, SCREEN_DELAY_MS);
+    useEffect(() => {
+        if (!isReady && !needsStartupData(pathname)) {
+            readyRef.current = true;
+            setIsReady(true);
         }
+    }, [isReady, pathname]);
 
-        timersRef.current.progress = window.setInterval(() => {
-            if (attemptRef.current !== attempt) return;
+    useEffect(() => {
+        if (isReady) return undefined;
+
+        const showTimer = window.setTimeout(() => {
+            screenShownRef.current = true;
+            setIsScreenVisible(true);
+        }, SCREEN_DELAY_MS);
+        const delayedTimer = window.setTimeout(() => setConnectionDelayed(true), LONG_WAIT_MS);
+        const progressTimer = window.setInterval(() => {
             setProgress((current) => Math.min(92, current + 2));
         }, PROGRESS_INTERVAL_MS);
 
-        const requestHealth = async () => {
-            if (attemptRef.current !== attempt) return;
-
-            const controller = new AbortController();
-            controllerRef.current = controller;
-
-            try {
-                await axiosInstance.get('/api/health', {
-                    timeout: HEALTH_CHECK_TIMEOUT_MS,
-                    signal: controller.signal
-                });
-
-                if (attemptRef.current !== attempt) return;
-                setHealthReady(true);
-                setHealthDelayed(false);
-            } catch {
-                if (attemptRef.current !== attempt || controller.signal.aborted) return;
-
-                setHealthReady(false);
-                setHealthDelayed(true);
-
-                screenWasShownRef.current = true;
-                setIsScreenVisible(true);
-
-                timersRef.current.retry = window.setTimeout(requestHealth, AUTO_RETRY_DELAY_MS);
-            }
-        };
-
-        requestHealth();
-    }, [clearTimers, waitForCriticalContent]);
-
-    useEffect(() => {
-        checkServer();
-
         return () => {
-            attemptRef.current += 1;
-            controllerRef.current?.abort();
-            clearTimers();
+            window.clearTimeout(showTimer);
+            window.clearTimeout(delayedTimer);
+            window.clearInterval(progressTimer);
         };
-    }, [checkServer, clearTimers]);
+    }, [isReady, pathname, retryToken]);
 
     useEffect(() => {
-        startupReadyRef.current = isReady;
-        if (!isReady) return;
+        if (!isReady) return undefined;
 
-        clearTimers();
         setProgress(100);
-
-        if (screenWasShownRef.current) {
-            timersRef.current.hide = window.setTimeout(() => {
-                setIsScreenVisible(false);
-            }, READY_SCREEN_DELAY_MS);
-        } else {
+        if (!screenShownRef.current) {
             setIsScreenVisible(false);
+            return undefined;
         }
-    }, [clearTimers, isReady]);
+
+        const hideTimer = window.setTimeout(() => setIsScreenVisible(false), READY_SCREEN_DELAY_MS);
+        return () => window.clearTimeout(hideTimer);
+    }, [isReady]);
 
     const retry = useCallback(() => {
-        if (waitForCriticalContent) setRetryToken((current) => current + 1);
-        checkServer({ manual: true });
-    }, [checkServer, waitForCriticalContent]);
+        if (readyRef.current) return;
+        screenShownRef.current = true;
+        setIsScreenVisible(true);
+        setConnectionDelayed(false);
+        setProgress(8);
+        setRetryToken((current) => current + 1);
+    }, []);
 
     return {
-        status,
+        status: isReady ? 'ready' : 'checking',
+        isStarting: !isReady,
         progress,
         connectionDelayed,
         isScreenVisible,
