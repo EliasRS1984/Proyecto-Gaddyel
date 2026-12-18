@@ -110,7 +110,7 @@ const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarti
 
         void cargarDatos({
             signal: controller.signal,
-            reintentar,
+            reintentar: () => isStartingRef.current,
             cargar: (signal) => obtenerProductosDestacados({ ...options, signal }),
             onAttempt: () => {
                 setCargando(true);
@@ -121,8 +121,8 @@ const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarti
                 setCargando(false);
                 onCriticalContentStatusChange?.('ready');
             },
-            onError: (err) => {
-                logger.error('Error al obtener destacados:', err.message);
+            onError: (err, { retrying }) => {
+                if (!retrying) logger.error('Error al obtener destacados:', err.message);
                 onCriticalContentStatusChange?.('error');
                 setError('No se pudieron cargar los productos destacados. Intenta de nuevo.');
                 setCargando(false);
@@ -131,7 +131,7 @@ const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarti
 
         void cargarDatos({
             signal: controller.signal,
-            reintentar,
+            reintentar: () => isStartingRef.current,
             cargar: (signal) => carouselService.getCarouselImages({ ...options, signal, throwOnError: true }),
             onAttempt: () => setCarouselLoading(true),
             onData: (imagenes) => {
@@ -141,8 +141,8 @@ const Inicio = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStarti
                 setCarouselLoading(false);
                 if (validas.length > 0) onCriticalContentStatusChange?.('ready');
             },
-            onError: (err) => {
-                logger.error('Error al obtener el carrusel:', err.message);
+            onError: (err, { retrying }) => {
+                if (!retrying) logger.error('Error al obtener el carrusel:', err.message);
                 setCarouselLoading(false);
             }
         });

@@ -72,10 +72,10 @@ export const obtenerProductos = async (params = {}, options = {}) => {
     } catch (error) {
         if (options.signal?.aborted) throw error;
         if (error.code === 'ECONNABORTED') {
-            logger.error('[productosService] Timeout en solicitud de productos');
+            if (!options.silencioso) logger.error('[productosService] Timeout en solicitud de productos');
             throw new Error('La solicitud tardó demasiado. Por favor, intenta de nuevo.');
         }
-        logger.error('[productosService] Error cargando productos:', error.message);
+        if (!options.silencioso) logger.error('[productosService] Error cargando productos:', error.message);
         throw new Error('No se pudieron cargar los productos. Por favor, intenta más tarde.');
     }
 };
@@ -94,10 +94,10 @@ export const obtenerProductosDestacados = async (options = {}) => {
     } catch (error) {
         if (options.signal?.aborted) throw error;
         if (error.code === 'ECONNABORTED') {
-            logger.error('[productosService] Timeout en solicitud de destacados');
+            if (!options.silencioso) logger.error('[productosService] Timeout en solicitud de destacados');
             throw new Error('La solicitud tardó demasiado. Por favor, intenta de nuevo.');
         }
-        logger.error('[productosService] Error cargando destacados:', error.message);
+        if (!options.silencioso) logger.error('[productosService] Error cargando destacados:', error.message);
         throw new Error('No se pudieron cargar los productos destacados.');
     }
 };
@@ -125,10 +125,10 @@ export const obtenerProductoPorId = async (id, options = {}) => {
         normalizedError.status = error.status ?? error.response?.status;
 
         if (error.code === 'ECONNABORTED') {
-            logger.error('[productosService] Timeout en solicitud de producto');
+            if (!options.silencioso) logger.error('[productosService] Timeout en solicitud de producto');
             throw normalizedError;
         }
-        logger.error('[productosService] Error cargando producto:', error.message);
+        if (!options.silencioso) logger.error('[productosService] Error cargando producto:', error.message);
         throw normalizedError;
     }
 };

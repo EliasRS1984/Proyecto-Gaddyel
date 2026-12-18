@@ -123,7 +123,7 @@ const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStar
 
         void cargarDatos({
             signal: controller.signal,
-            reintentar,
+            reintentar: () => isStartingRef.current,
             cargar: (signal) => obtenerProductos(params, { ...options, signal }),
             onAttempt: () => {
                 setLoading(true);
@@ -136,9 +136,9 @@ const Catalogo = ({ onCriticalContentStatusChange, startupRetryToken = 0, isStar
                 setLoading(false);
                 onCriticalContentStatusChange?.('ready');
             },
-            onError: (err) => {
+            onError: (err, { retrying }) => {
                 const errorMsg = err.message || 'No se pudieron cargar los productos';
-                logger.error('Error loading products:', errorMsg);
+                if (!retrying) logger.error('Error loading products:', errorMsg);
                 setError(errorMsg);
                 setAllProducts([]);
                 setLoading(false);

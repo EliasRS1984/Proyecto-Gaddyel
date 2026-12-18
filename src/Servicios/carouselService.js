@@ -12,7 +12,7 @@ const carouselService = {
             return images;
         } catch (error) {
             if (options.signal?.aborted) throw error;
-            logger.error('[carouselService] Error al obtener carrusel:', error.message);
+            if (!options.silencioso) logger.error('[carouselService] Error al obtener carrusel:', error.message);
             if (throwOnError) throw new Error('No se pudo cargar el carrusel de productos.');
             return [];
         }

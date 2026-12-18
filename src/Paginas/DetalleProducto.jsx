@@ -54,7 +54,7 @@ const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0,
 
         void cargarDatos({
             signal: controller.signal,
-            reintentar,
+            reintentar: () => isStartingRef.current,
             cargar: (signal) => obtenerProductoPorId(id, { ...options, signal }),
             shouldRetry: (error) => error.status !== 404,
             onAttempt: () => setLoading(true),
@@ -63,8 +63,8 @@ const DetalleProducto = ({ onCriticalContentStatusChange, startupRetryToken = 0,
                 setLoading(false);
                 onCriticalContentStatusChange?.('ready');
             },
-            onError: (error) => {
-                logger.error('Error al obtener producto:', error);
+            onError: (error, { retrying }) => {
+                if (!retrying && error.status !== 404) logger.error('Error al obtener producto:', error);
                 setProductoData(null);
                 setLoading(false);
                 onCriticalContentStatusChange?.(error.status === 404 ? 'ready' : 'error');
